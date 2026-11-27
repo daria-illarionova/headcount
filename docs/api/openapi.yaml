@@ -1,0 +1,195 @@
+openapi: 3.1.0
+info:
+  title: Headcount API
+  version: 0.1.0
+  description: >
+    Headcount books capped group sessions (tennis doubles, run clubs,
+    mat Pilates) without double-booking.
+servers:
+  - url: http://localhost:8000/v1
+    description: Local development
+security:
+  - bearerAuth: []
+
+paths:
+  /clubs/{club_id}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/ClubId"
+    get:
+      operationId: listClubSessions
+      summary: List a club's sessions
+      tags: [Sessions]
+      parameters:
+        - name: starts_after
+          in: query
+          schema: { type: string, format: date-time }
+        - name: starts_before
+          in: query
+          schema: { type: string, format: date-time }
+        - name: activity_type
+          in: query
+          schema: { $ref: "#/components/schemas/ActivityType" }
+        - name: has_spots
+          in: query
+          schema: { type: boolean }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [starts_at, -starts_at]
+            default: starts_at
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of sessions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionList" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createSession
+      summary: Create a session (organizers only)
+      tags: [Sessions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionCreate" }
+      responses:
+        "201":
+          description: Session created
+          headers:
+            Location:
+              description: URL of the new session
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /sessions/{session_id}:
+    get:
+      operationId: getSession
+      summary: Get one session
+      tags: [Sessions]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  parameters:
+    ClubId:
+      name: club_id
+      in: path
+      required: true
+      schema: { type: integer }
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema: { type: integer }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  schemas:
+    ActivityType:
+      type: string
+      enum: [tennis_doubles, run_club, mat_pilates]
+
+    Session:
+      type: object
+      required: [id, club_id, activity_type, title, starts_at, ends_at, capacity,
+                 spots_left, requires_partner, booking_opens_at, created_at]
+      properties:
+        id: { type: integer, readOnly: true }
+        club_id: { type: integer, readOnly: true }
+        activity_type: { $ref: "#/components/schemas/ActivityType" }
+        title: { type: string, example: Saturday doubles }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, example: 4 }
+        spots_left: { type: integer, readOnly: true, example: 1 }
+        requires_partner: { type: boolean, readOnly: true }
+        booking_opens_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time, readOnly: true }
+
+    SessionCreate:
+      type: object
+      required: [activity_type, title, starts_at, ends_at, capacity, booking_opens_at]
+      properties:
+        activity_type: { $ref: "#/components/schemas/ActivityType" }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1 }
+        booking_opens_at: { type: string, format: date-time }
+
+    SessionList:
+      type: object
+      required: [data, has_more, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+        has_more: { type: boolean }
+        next_cursor: { type: [string, "null"] }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://headcount.example/problems/session-full
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, example: session_full }
+        request_id: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+
+  responses:
+    NotFound:
+      description: No such resource
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationFailed:
+      description: Fields break the rules
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
