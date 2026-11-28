@@ -137,6 +137,141 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
           description: "session_started: the session has already begun."
+  /bookings/{booking_id}/confirm:
+    post:
+      operationId: confirmBooking
+      summary: Confirm a +1 booking
+      description: >
+        The named partner confirms a pending +1 booking before its
+        partner_confirm_by deadline. Only the named partner can confirm.
+        Confirming a booking that is already confirmed returns 200 with the
+        same booking, so retries are safe without an Idempotency-Key.
+      tags: [Bookings]
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The booking, now with status "confirmed"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: >
+            No such booking, or the caller is not its named partner. Both
+            cases return 404 so callers can't confirm another member's booking exists.
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: "not_pending: the booking is not waiting for confirmation (e.g. it was cancelled)."
+        "410":
+          $ref: "#/components/responses/Gone"
+          description: "confirmation_expired: the partner_confirm_by deadline has passed."
+  /sessions/{session_id}/waitlist-entries:
+    post:
+      operationId: joinWaitlist
+      summary: Join a session's waitlist
+      description: >
+        Adds the caller to a full session's waitlist. When a spot frees up,
+        the next member in line receives a time-limited waitlist offer.
+      tags: [Waitlist]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "201":
+          description: Added to the waitlist
+          headers:
+            Location:
+              description: URL of the new waitlist entry
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WaitlistEntry" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: "already_booked, already_on_waitlist or session_not_full."
+  /waitlist-entries/{entry_id}:
+    delete:
+      operationId: leaveWaitlist
+      summary: Leave a session's waitlist
+      description: >
+        Removes the caller's waitlist entry. Leaving needs no history, so
+        the entry is deleted.
+      tags: [Waitlist]
+      parameters:
+        - $ref: "#/components/parameters/WaitlistEntryId"
+      responses:
+        "204":
+          description: Left the waitlist
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: >
+            No such entry, or it belongs to another member. Both cases
+            return 404 so callers can't confirm another member's entry exists.
+  /waitlist-offers/{offer_id}/claim:
+    post:
+      operationId: claimWaitlistOffer
+      summary: Claim a waitlist offer
+      description: >
+        Claims an offered spot before the offer expires, creating a confirmed
+        booking. Requires an Idempotency-Key because it creates a booking:
+        a retry with the same key returns the original booking.
+      tags: [Waitlist]
+      parameters:
+        - $ref: "#/components/parameters/WaitlistOfferId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Offer claimed and booking created
+          headers:
+            Location:
+              description: URL of the new booking
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: >
+            No such offer, or it belongs to another member. Both cases
+            return 404 so callers can't confirm another member's offer exists.
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: "offer_already_claimed: this offer has already been claimed."
+        "410":
+          $ref: "#/components/responses/Gone"
+          description: "offer_expired: the offer's claim window has passed."
+  /me/bookings:
+    get:
+      operationId: listMyBookings
+      summary: List my bookings
+      description: >
+        Lists the caller's bookings. With upcoming=true, sorted soonest first;
+        with upcoming=false, most recent first. If upcoming is omitted, all
+        bookings are returned, most recent first. Pass sort to override.
+      tags: [Bookings]
+      parameters:
+        - name: upcoming
+          in: query
+          schema: { type: boolean }
+        - name: status
+          in: query
+          description: Comma-separated booking statuses.
+          schema: { type: string, example: "confirmed,pending_partner" }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [starts_at, -starts_at]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of the caller's bookings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingList" }
+        # "400": { $ref: "#/components/responses/BadRequest" }
 
 components:
   securitySchemes:
@@ -172,6 +307,16 @@ components:
       schema: { type: string, format: uuid }
     BookingId:
       name: booking_id
+      in: path
+      required: true
+      schema: { type: integer }
+    WaitlistEntryId:
+      name: entry_id
+      in: path
+      required: true
+      schema: { type: integer } 
+    WaitlistOfferId:
+      name: offer_id
       in: path
       required: true
       schema: { type: integer }
@@ -268,6 +413,30 @@ components:
         created_at: { type: string, format: date-time, readOnly: true }
         cancelled_at: { type: [string, "null"], format: date-time, readOnly: true }
 
+    BookingList:
+      type: object
+      required: [data, has_more, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Booking" }
+        has_more: { type: boolean }
+        next_cursor: { type: [string, "null"] }
+    WaitlistEntryStatus:
+      type: string
+      enum: [waiting, offered, claimed, expired]
+
+    WaitlistEntry:
+      type: object
+      required: [id, session_id, member_id, position, status, created_at]
+      properties:
+        id: { type: integer, readOnly: true }
+        session_id: { type: integer, readOnly: true }
+        member_id: { type: integer, readOnly: true }
+        position: { type: integer, minimum: 1, readOnly: true }
+        status: { $ref: "#/components/schemas/WaitlistEntryStatus", readOnly: true }
+        created_at: { type: string, format: date-time, readOnly: true }
+
   responses:
     NotFound:
       description: No such resource
@@ -285,7 +454,12 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     Conflict:
-      description: Clashes with the current state (session_full, already_booked, booking_not_open)
+      description: The request clashes with the current state. The problem's `code` says how.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Gone:
+      description: The resource existed but is no longer available. The problem's `code` says why.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
