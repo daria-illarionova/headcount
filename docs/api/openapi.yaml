@@ -46,6 +46,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionList" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
     post:
       operationId: createSession
@@ -66,6 +67,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
@@ -82,6 +84,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
   /sessions/{session_id}/bookings:
     post:
@@ -106,6 +109,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Booking" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "409":
@@ -129,6 +133,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Booking" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           $ref: "#/components/responses/NotFound"
           description: >
@@ -155,6 +160,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Booking" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           $ref: "#/components/responses/NotFound"
           description: >
@@ -186,6 +192,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WaitlistEntry" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           $ref: "#/components/responses/Conflict"
@@ -203,6 +210,7 @@ paths:
       responses:
         "204":
           description: Left the waitlist
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           $ref: "#/components/responses/NotFound"
           description: >
@@ -230,6 +238,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Booking" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           $ref: "#/components/responses/NotFound"
           description: >
@@ -271,6 +280,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BookingList" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
         "400": { $ref: "#/components/responses/BadRequest" }
 
 components:
@@ -465,6 +475,15 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     BadRequest:
       description: Invalid or unknown query parameter, e.g. a bad date or status value.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthenticated:
+      description: Missing, invalid or expired access token (code `unauthenticated`).
+      headers:
+        WWW-Authenticate:
+          description: How to authenticate, e.g. `Bearer realm="headcount"`.
+          schema: { type: string }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
