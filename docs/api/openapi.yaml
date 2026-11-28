@@ -107,8 +107,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Booking" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: "session_full, already_booked or booking_not_open."
 
 components:
   securitySchemes:
