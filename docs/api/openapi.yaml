@@ -83,6 +83,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Session" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /sessions/{session_id}/bookings:
+    post:
+      operationId: createBooking
+      summary: Book a session, optionally with a partner
+      tags: [Bookings]
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingCreate" }
+      responses:
+        "201":
+          description: Booking created
+          headers:
+            Location:
+              description: URL of the new booking
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
 
 components:
   securitySchemes:
@@ -110,6 +136,12 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per user action. Reuse the same key when retrying the same request.
+      schema: { type: string, format: uuid }
 
   schemas:
     ActivityType:
@@ -177,6 +209,32 @@ components:
               code: { type: string }
               message: { type: string }
 
+    BookingStatus:
+      type: string
+      enum: [pending_partner, confirmed, expired, cancelled]
+
+    BookingCreate:
+      type: object
+      properties:
+        partner_id:
+          type: [integer, "null"]
+          description: Member to book with. Omit it, or send null, to book alone.
+
+    Booking:
+      type: object
+      required: [id, session_id, member_id, partner_id, status, spots_held,
+                 partner_confirm_by, created_at, cancelled_at]
+      properties:
+        id: { type: integer, readOnly: true }
+        session_id: { type: integer, readOnly: true }
+        member_id: { type: integer, readOnly: true }
+        partner_id: { type: [integer, "null"] }
+        status: { $ref: "#/components/schemas/BookingStatus", readOnly: true }
+        spots_held: { type: integer, minimum: 1, maximum: 2, readOnly: true }
+        partner_confirm_by: { type: [string, "null"], format: date-time, readOnly: true }
+        created_at: { type: string, format: date-time, readOnly: true }
+        cancelled_at: { type: [string, "null"], format: date-time, readOnly: true }
+
   responses:
     NotFound:
       description: No such resource
@@ -190,6 +248,11 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     ValidationFailed:
       description: Fields break the rules
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: Clashes with the current state (session_full, already_booked, booking_not_open)
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
