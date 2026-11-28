@@ -271,7 +271,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BookingList" }
-        # "400": { $ref: "#/components/responses/BadRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
 
 components:
   securitySchemes:
@@ -460,6 +460,11 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     Gone:
       description: The resource existed but is no longer available. The problem's `code` says why.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    BadRequest:
+      description: Invalid or unknown query parameter, e.g. a bad date or status value.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
