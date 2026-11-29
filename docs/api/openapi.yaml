@@ -397,6 +397,16 @@ components:
               code: { type: string }
               message: { type: string }
 
+    SessionSummary:
+      type: object
+      description: The few session fields a booking list needs to display.
+      required: [id, title, starts_at, ends_at]
+      properties:
+        id: { type: integer }
+        title: { type: string, example: Saturday doubles }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+
     BookingStatus:
       type: string
       enum: [pending_partner, confirmed, expired, cancelled]
@@ -410,11 +420,12 @@ components:
 
     Booking:
       type: object
-      required: [id, session_id, member_id, partner_id, status, spots_held,
+      required: [id, session_id, session, member_id, partner_id, status, spots_held,
                  partner_confirm_by, created_at, cancelled_at]
       properties:
         id: { type: integer, readOnly: true }
         session_id: { type: integer, readOnly: true }
+        session: { $ref: "#/components/schemas/SessionSummary", readOnly: true }
         member_id: { type: integer, readOnly: true }
         partner_id: { type: [integer, "null"] }
         status: { $ref: "#/components/schemas/BookingStatus", readOnly: true }
