@@ -16,9 +16,7 @@ ACTIVE_STATUSES = (BookingStatus.PENDING_PARTNER, BookingStatus.CONFIRMED)
 
 
 class Booking(models.Model):
-    session = models.ForeignKey(
-        Session, on_delete=models.CASCADE, related_name="bookings"
-    )
+    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="bookings")
     member = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bookings"
     )
@@ -26,7 +24,8 @@ class Booking(models.Model):
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
-        on_delete=models.SET_NULL,  # If the partner's account is deleted, keep the booking, with partner emptied
+        # If the partner's account is deleted, keep the booking, with partner emptied
+        on_delete=models.SET_NULL,
         related_name="partner_bookings",
     )
     status = models.CharField(max_length=20, choices=BookingStatus.choices)

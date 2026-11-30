@@ -12,9 +12,7 @@ urlpatterns = [
         SessionBookingCreateView.as_view(),
         name="session-booking-create",
     ),
-    path(
-        "bookings/<int:booking_id>", BookingDetailView.as_view(), name="booking-detail"
-    ),
+    path("bookings/<int:booking_id>", BookingDetailView.as_view(), name="booking-detail"),
     path(
         "bookings/<int:booking_id>/cancel",
         CancelBookingView.as_view(),

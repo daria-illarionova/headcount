@@ -8,7 +8,5 @@ urlpatterns = [
         ClubSessionListCreateView.as_view(),
         name="club-session-list",
     ),
-    path(
-        "sessions/<int:session_id>", SessionDetailView.as_view(), name="session-detail"
-    ),
+    path("sessions/<int:session_id>", SessionDetailView.as_view(), name="session-detail"),
 ]

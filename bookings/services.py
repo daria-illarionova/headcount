@@ -16,9 +16,7 @@ PARTNER_CONFIRM_WINDOW = timedelta(hours=2)
 
 def spots_taken(session: Session) -> int:
     """Spots held by active bookings."""
-    total = session.bookings.filter(status__in=ACTIVE_STATUSES).aggregate(
-        total=Sum("spots_held")
-    )
+    total = session.bookings.filter(status__in=ACTIVE_STATUSES).aggregate(total=Sum("spots_held"))
     return total["total"] or 0
 
 
@@ -38,9 +36,7 @@ def create_booking(
         )
 
     if session.bookings.filter(member=member, status__in=ACTIVE_STATUSES).exists():
-        raise Conflict(
-            "already_booked", f"You already have a booking for session {session.pk}."
-        )
+        raise Conflict("already_booked", f"You already have a booking for session {session.pk}.")
 
     partner = None
     if partner_id is not None:
@@ -52,9 +48,7 @@ def create_booking(
 
     spots_needed = 2 if partner else 1
     if spots_taken(session) + spots_needed > session.capacity:
-        raise Conflict(
-            "session_full", f"Session {session.pk} has no room for {spots_needed}."
-        )
+        raise Conflict("session_full", f"Session {session.pk} has no room for {spots_needed}.")
 
     if partner:
         return Booking.objects.create(
@@ -85,9 +79,7 @@ def cancel_booking(*, booking_id: int, member: User, now: datetime) -> Booking:
         return booking
 
     if now >= booking.session.starts_at:
-        raise Conflict(
-            "session_started", f"Session {booking.session.pk} has already started."
-        )
+        raise Conflict("session_started", f"Session {booking.session.pk} has already started.")
 
     booking.status = BookingStatus.CANCELLED
     booking.cancelled_at = now

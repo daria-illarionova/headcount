@@ -3,3 +3,7 @@ __pycache__/
 .env
 db.sqlite3
 docs/api/index.html
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage

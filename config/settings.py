@@ -24,9 +24,7 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]  # fail fast: no key, no startup
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 
-ALLOWED_HOSTS = [
-    host for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host
-]
+ALLOWED_HOSTS = [host for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host]
 
 
 # Application definition
@@ -42,6 +40,7 @@ INSTALLED_APPS = [
     "accounts",
     "clubs",
     "scheduling",
+    "bookings",
 ]
 
 # Custom user model

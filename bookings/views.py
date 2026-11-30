@@ -1,3 +1,4 @@
+from django.db.models import QuerySet
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import generics, status
@@ -9,6 +10,7 @@ from rest_framework.views import APIView
 from bookings.models import Booking
 from bookings.serializers import BookingCreateSerializer, BookingSerializer
 from bookings.services import cancel_booking, create_booking
+from common.auth import current_member
 
 
 class SessionBookingCreateView(APIView):
@@ -21,7 +23,7 @@ class SessionBookingCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         booking = create_booking(
             session_id=session_id,
-            member=request.user,  # type: ignore[arg-type]
+            member=current_member(request),
             partner_id=serializer.validated_data.get("partner_id"),
             now=timezone.now(),
         )
@@ -40,10 +42,9 @@ class BookingDetailView(generics.RetrieveAPIView[Booking]):
     serializer_class = BookingSerializer
     lookup_url_kwarg = "booking_id"
 
-    def get_queryset(self):  # type: ignore[no-untyped-def]
-        return Booking.objects.filter(member=self.request.user).select_related(
-            "session"
-        )
+    def get_queryset(self) -> QuerySet[Booking]:
+        member = current_member(self.request)
+        return Booking.objects.filter(member=member).select_related("session")
 
 
 class CancelBookingView(APIView):
@@ -54,7 +55,7 @@ class CancelBookingView(APIView):
     def post(self, request: Request, booking_id: int) -> Response:
         booking = cancel_booking(
             booking_id=booking_id,
-            member=request.user,  # type: ignore[arg-type]
+            member=current_member(request),
             now=timezone.now(),
         )
         return Response(BookingSerializer(booking).data)

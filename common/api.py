@@ -18,9 +18,7 @@ def problem_details_handler(exc: Exception, context: dict[str, Any]) -> Response
     if not isinstance(exc, DomainError):
         return exception_handler(exc, context)
 
-    status = next(
-        (s for cls, s in STATUS_FOR_ERROR.items() if isinstance(exc, cls)), 400
-    )
+    status = next((s for cls, s in STATUS_FOR_ERROR.items() if isinstance(exc, cls)), 400)
     body = {
         "type": f"https://headcount.example/problems/{exc.code.replace('_', '-')}",
         "title": exc.code.replace("_", " ").capitalize(),
