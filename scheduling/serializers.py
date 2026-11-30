@@ -3,7 +3,19 @@ from typing import Any
 from rest_framework import serializers
 
 from bookings.services import spots_taken
-from scheduling.models import Session
+from scheduling.models import ActivityType, Session
+
+
+class SessionListQuery(serializers.Serializer[Any]):
+    """Query parameters for GET /clubs/{club_id}/sessions."""
+
+    starts_after = serializers.DateTimeField(required=False)
+    starts_before = serializers.DateTimeField(required=False)
+    activity_type = serializers.ChoiceField(choices=ActivityType.choices, required=False)
+    has_spots = serializers.BooleanField(required=False, allow_null=True, default=None)
+    sort = serializers.ChoiceField(choices=["starts_at", "-starts_at"], required=False)
+    cursor = serializers.CharField(required=False)
+    limit = serializers.IntegerField(required=False, min_value=1, max_value=100)
 
 
 class SessionSerializer(serializers.ModelSerializer[Session]):
@@ -31,8 +43,10 @@ class SessionSerializer(serializers.ModelSerializer[Session]):
         read_only_fields = fields
 
     def get_spots_left(self, session: Session) -> int:
-        # subtract held spots once bookings exist
-        return session.capacity - spots_taken(session)
+        taken = getattr(session, "spots_taken_total", None)
+        if taken is None:
+            taken = spots_taken(session)
+        return session.capacity - taken
 
 
 class SessionCreateSerializer(serializers.ModelSerializer[Session]):

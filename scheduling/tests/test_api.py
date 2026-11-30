@@ -1,0 +1,180 @@
+from collections.abc import Callable
+from datetime import timedelta
+from typing import Any
+
+from rest_framework.test import APIClient
+
+from accounts.models import User
+from bookings.services import create_booking
+from clubs.models import Club
+from conftest import NOW
+from scheduling.models import ActivityType, Session
+
+MakeSession = Callable[..., Session]
+
+SESSION_FIELDS = {
+    "id",
+    "club_id",
+    "activity_type",
+    "title",
+    "starts_at",
+    "ends_at",
+    "capacity",
+    "spots_left",
+    "requires_partner",
+    "booking_opens_at",
+    "created_at",
+}
+
+
+def sessions_url(club: Club) -> str:
+    return f"/v1/clubs/{club.pk}/sessions"
+
+
+def session_payload(**overrides: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "activity_type": "run_club",
+        "title": "Sunday 5K",
+        "starts_at": "2026-12-06T14:00:00Z",
+        "ends_at": "2026-12-06T15:00:00Z",
+        "capacity": 8,
+        "booking_opens_at": "2026-12-03T13:00:00Z",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def make_days(make_session: MakeSession, *days: int, **overrides: Any) -> list[Session]:
+    return [
+        make_session(
+            starts_at=NOW + timedelta(days=day),
+            ends_at=NOW + timedelta(days=day, hours=1),
+            **overrides,
+        )
+        for day in days
+    ]
+
+
+# ---- list envelope and pagination ----
+
+
+def test_list_uses_envelope_and_spec_fields(
+    api_client: APIClient, club: Club, make_session: MakeSession
+) -> None:
+    make_session()
+
+    response = api_client.get(sessions_url(club))
+
+    assert response.status_code == 200
+    assert set(response.data) == {"data", "has_more", "next_cursor"}
+    assert set(response.data["data"][0]) == SESSION_FIELDS
+
+
+def test_cursor_pagination_walks_every_session_once(
+    api_client: APIClient, club: Club, make_session: MakeSession
+) -> None:
+    make_days(make_session, 1, 2, 3)
+
+    first = api_client.get(sessions_url(club), {"limit": 2})
+    second = api_client.get(sessions_url(club), {"limit": 2, "cursor": first.data["next_cursor"]})
+
+    assert len(first.data["data"]) == 2
+    assert first.data["has_more"] is True
+    assert len(second.data["data"]) == 1
+    assert second.data["has_more"] is False
+    assert second.data["next_cursor"] is None
+    ids = [s["id"] for s in first.data["data"] + second.data["data"]]
+    assert len(set(ids)) == 3
+
+
+def test_sort_descending(api_client: APIClient, club: Club, make_session: MakeSession) -> None:
+    early, late = make_days(make_session, 1, 5)
+
+    response = api_client.get(sessions_url(club), {"sort": "-starts_at"})
+
+    assert [s["id"] for s in response.data["data"]] == [late.pk, early.pk]
+
+
+# ---- filters ----
+
+
+def test_filter_by_activity_type(
+    api_client: APIClient, club: Club, make_session: MakeSession
+) -> None:
+    make_session(activity_type=ActivityType.RUN_CLUB)
+    tennis = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+
+    response = api_client.get(sessions_url(club), {"activity_type": "tennis_doubles"})
+
+    assert [s["id"] for s in response.data["data"]] == [tennis.pk]
+
+
+def test_has_spots_excludes_full_sessions(
+    api_client: APIClient, club: Club, other_member: User, make_session: MakeSession
+) -> None:
+    full = make_session(capacity=1)
+    open_session = make_session(capacity=4)
+    create_booking(session_id=full.pk, member=other_member, partner_id=None, now=NOW)
+
+    response = api_client.get(sessions_url(club), {"has_spots": "true"})
+
+    assert [s["id"] for s in response.data["data"]] == [open_session.pk]
+    assert response.data["data"][0]["spots_left"] == 4
+
+
+def test_unknown_query_parameter_is_400(api_client: APIClient, club: Club) -> None:
+    response = api_client.get(sessions_url(club), {"stauts": "confirmed"})
+
+    assert response.status_code == 400
+    assert response.data["code"] == "invalid_query"
+    assert response.data["errors"][0] == {
+        "field": "stauts",
+        "code": "unknown_parameter",
+        "message": "Unknown query parameter.",
+    }
+
+
+def test_limit_above_maximum_is_400(api_client: APIClient, club: Club) -> None:
+    response = api_client.get(sessions_url(club), {"limit": 101})
+
+    assert response.status_code == 400
+    assert response.data["errors"][0]["field"] == "limit"
+
+
+# ---- errors ----
+
+
+def test_invalid_session_is_422_problem_details(api_client: APIClient, club: Club) -> None:
+    response = api_client.post(
+        sessions_url(club),
+        session_payload(starts_at="2026-12-06T15:00:00Z", ends_at="2026-12-06T14:00:00Z"),
+        format="json",
+    )
+
+    assert response.status_code == 422
+    assert response["Content-Type"] == "application/problem+json"
+    assert response.data["code"] == "validation_failed"
+    assert response.data["errors"] == [
+        {"field": "ends_at", "code": "before_start", "message": "Must be after starts_at."}
+    ]
+
+
+def test_missing_club_is_404_problem_details(api_client: APIClient, db: None) -> None:
+    response = api_client.get("/v1/clubs/999/sessions")
+
+    assert response.status_code == 404
+    assert response.data["code"] == "not_found"
+
+
+def test_unknown_url_is_404_problem_details(api_client: APIClient) -> None:
+    response = api_client.get("/v1/does-not-exist")
+
+    assert response.status_code == 404
+    assert response["Content-Type"] == "application/problem+json"
+
+
+def test_errors_carry_the_request_id(api_client: APIClient, db: None) -> None:
+    response = api_client.get("/v1/clubs/999/sessions")
+
+    assert response["X-Request-ID"].startswith("req_")
+    assert response.data["request_id"] == response["X-Request-ID"]

@@ -23,3 +23,5 @@ urlpatterns = [
     path("v1/", include("scheduling.urls")),
     path("v1/", include("bookings.urls")),
 ]
+
+handler404 = "common.api.not_found_view"
