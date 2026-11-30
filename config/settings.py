@@ -133,3 +133,8 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+# Tell DRF to use exception handler
+REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "common.api.problem_details_handler",
+}

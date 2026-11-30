@@ -2,6 +2,7 @@ from typing import Any
 
 from rest_framework import serializers
 
+from bookings.services import spots_taken
 from scheduling.models import Session
 
 
@@ -30,9 +31,8 @@ class SessionSerializer(serializers.ModelSerializer[Session]):
         read_only_fields = fields
 
     def get_spots_left(self, session: Session) -> int:
-        return (
-            session.capacity
-        )  # TODO(bookings): subtract held spots once bookings exist
+        # subtract held spots once bookings exist
+        return session.capacity - spots_taken(session)
 
 
 class SessionCreateSerializer(serializers.ModelSerializer[Session]):
