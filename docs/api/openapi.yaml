@@ -115,6 +115,28 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
           description: "session_full, already_booked or booking_not_open."
+  /bookings/{booking_id}:
+    get:
+      operationId: getBooking
+      summary: Get one of my bookings
+      description: >
+        Returns a booking the caller made. Another member's booking returns
+        404, exactly like a missing one (ADR 0001).
+      tags: [Bookings]
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: The booking
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+          description: >
+            No such booking, or it belongs to another member. Both cases
+            return 404 so callers can't confirm another member's booking exists.
   /bookings/{booking_id}/cancel:
     post:
       operationId: cancelBooking

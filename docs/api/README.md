@@ -23,6 +23,7 @@ waitlist automatically.
 | `GET /v1/sessions/{session_id}` | Get one session |
 | `POST /v1/sessions/{session_id}/bookings` | Book, optionally with a partner (`Idempotency-Key`) |
 | `POST /v1/bookings/{booking_id}/confirm` | Partner confirms a +1 booking |
+| `GET /v1/bookings/{booking_id}` | Get one of my bookings |
 | `POST /v1/bookings/{booking_id}/cancel` | Cancel a booking |
 | `POST /v1/sessions/{session_id}/waitlist-entries` | Join a full session's waitlist |
 | `DELETE /v1/waitlist-entries/{entry_id}` | Leave the waitlist |
