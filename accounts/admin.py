@@ -3,6 +3,6 @@ from django.contrib.auth.admin import UserAdmin
 
 from accounts.models import User
 
-# Register your models here.
+# Register Account models.
 
 admin.site.register(User, UserAdmin)
