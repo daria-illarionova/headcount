@@ -4,6 +4,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from bookings.ports import Notifier
 from bookings.services import create_booking
 from conftest import NOW
 from scheduling.models import Session
@@ -49,10 +50,15 @@ def test_conflict_uses_problem_details(
 
 
 def test_another_members_booking_is_404(
-    api_client: APIClient, other_member: User, make_session: Callable[..., Session]
+    api_client: APIClient,
+    other_member: User,
+    notifier: Notifier,
+    make_session: Callable[..., Session],
 ) -> None:
     session = make_session(booking_opens_at=NOW.replace(year=2020))
-    booking = create_booking(session_id=session.pk, member=other_member, partner_id=None, now=NOW)
+    booking = create_booking(
+        session_id=session.pk, member=other_member, partner_id=None, now=NOW, notifier=notifier
+    )
 
     response = api_client.get(f"/v1/bookings/{booking.pk}")
 

@@ -1,6 +1,8 @@
+from __future__ import annotations  # first line of the file
+
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from rest_framework.test import APIClient
@@ -50,3 +52,22 @@ def api_client(member: User) -> APIClient:
     client = APIClient()
     client.force_authenticate(user=member)
     return client
+
+
+if TYPE_CHECKING:
+    from bookings.models import Booking
+
+
+class FakeNotifier:
+    """Test adapter: records notifications instead of sending them."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, int]] = []
+
+    def partner_invited(self, booking: Booking) -> None:
+        self.sent.append(("partner_invited", booking.pk))
+
+
+@pytest.fixture
+def notifier() -> FakeNotifier:
+    return FakeNotifier()

@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
 
 from django.db import transaction
-from django.db.models import Sum
 
 from accounts.models import User
 from bookings.models import ACTIVE_STATUSES, Booking, BookingStatus
+from bookings.ports import Notifier
+from bookings.selectors import spots_taken
 from common.exceptions import Conflict, Invalid, NotFound
 from scheduling.models import Session
 
@@ -14,15 +15,17 @@ from scheduling.models import Session
 PARTNER_CONFIRM_WINDOW = timedelta(hours=2)
 
 
+''' Moved booking reads into selectors
 def spots_taken(session: Session) -> int:
     """Spots held by active bookings."""
     total = session.bookings.filter(status__in=ACTIVE_STATUSES).aggregate(total=Sum("spots_held"))
     return total["total"] or 0
+'''
 
 
 @transaction.atomic
 def create_booking(
-    *, session_id: int, member: User, partner_id: int | None, now: datetime
+    *, session_id: int, member: User, partner_id: int | None, now: datetime, notifier: Notifier
 ) -> Booking:
     # Protection - select_for_update() Locks the session row while booking.
     session = Session.objects.select_for_update().filter(pk=session_id).first()
@@ -51,6 +54,24 @@ def create_booking(
         raise Conflict("session_full", f"Session {session.pk} has no room for {spots_needed}.")
 
     if partner:
+        booking = Booking.objects.create(
+            session=session,
+            member=member,
+            partner=partner,
+            status=BookingStatus.PENDING_PARTNER,
+            spots_held=2,
+            partner_confirm_by=now + PARTNER_CONFIRM_WINDOW,
+        )
+        transaction.on_commit(lambda: notifier.partner_invited(booking))
+        return booking
+
+    return Booking.objects.create(
+        session=session, member=member, status=BookingStatus.CONFIRMED, spots_held=1
+    )
+
+
+""" Added notifier for Bookings Port
+    if partner:
         return Booking.objects.create(
             session=session,
             member=member,
@@ -62,6 +83,7 @@ def create_booking(
     return Booking.objects.create(
         session=session, member=member, status=BookingStatus.CONFIRMED, spots_held=1
     )
+"""
 
 
 @transaction.atomic

@@ -7,6 +7,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from bookings.adapters import get_notifier
 from bookings.models import Booking
 from bookings.serializers import BookingCreateSerializer, BookingSerializer
 from bookings.services import cancel_booking, create_booking
@@ -26,6 +27,7 @@ class SessionBookingCreateView(APIView):
             member=current_member(request),
             partner_id=serializer.validated_data.get("partner_id"),
             now=timezone.now(),
+            notifier=get_notifier(),
         )
         location = reverse("booking-detail", kwargs={"booking_id": booking.pk})
         return Response(

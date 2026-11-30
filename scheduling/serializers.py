@@ -2,7 +2,7 @@ from typing import Any
 
 from rest_framework import serializers
 
-from bookings.services import spots_taken
+from bookings.selectors import spots_taken
 from scheduling.models import ActivityType, Session
 
 

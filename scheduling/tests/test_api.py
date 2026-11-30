@@ -5,6 +5,7 @@ from typing import Any
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from bookings.ports import Notifier
 from bookings.services import create_booking
 from clubs.models import Club
 from conftest import NOW
@@ -110,11 +111,17 @@ def test_filter_by_activity_type(
 
 
 def test_has_spots_excludes_full_sessions(
-    api_client: APIClient, club: Club, other_member: User, make_session: MakeSession
+    api_client: APIClient,
+    club: Club,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: Notifier,
 ) -> None:
     full = make_session(capacity=1)
     open_session = make_session(capacity=4)
-    create_booking(session_id=full.pk, member=other_member, partner_id=None, now=NOW)
+    create_booking(
+        session_id=full.pk, member=other_member, partner_id=None, now=NOW, notifier=notifier
+    )
 
     response = api_client.get(sessions_url(club), {"has_spots": "true"})
 

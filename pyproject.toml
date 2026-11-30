@@ -12,6 +12,7 @@ dependencies = [
 dev = [
     "django-stubs>=6.1.2",
     "djangorestframework-stubs>=3.18.2",
+    "import-linter>=2.17",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
@@ -40,3 +41,25 @@ exclude = ["migrations/"]
 
 [tool.django-stubs]
 django_settings_module = "config.settings"
+
+[tool.importlinter]
+root_packages = ["accounts", "clubs", "scheduling", "bookings", "common"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Lower modules never depend on bookings"
+type = "forbidden"
+source_modules = ["accounts.models", "clubs.models", "scheduling.models"]
+forbidden_modules = ["bookings"]
+
+[[tool.importlinter.contracts]]
+name = "common is a foundation and never imports feature apps"
+type = "forbidden"
+source_modules = ["common"]
+forbidden_modules = ["clubs", "scheduling", "bookings"]
+
+[[tool.importlinter.contracts]]
+name = "Booking domain code never touches the HTTP layer"
+type = "forbidden"
+source_modules = ["bookings.services", "bookings.selectors", "bookings.ports"]
+forbidden_modules = ["rest_framework", "bookings.views", "bookings.serializers"]
