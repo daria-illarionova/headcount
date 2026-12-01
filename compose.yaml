@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: headcount
+      POSTGRES_PASSWORD: headcount   # local development only
+      POSTGRES_DB: headcount
+    ports:
+      - "127.0.0.1:5432:5432"        # reachable from this Mac only
+    volumes:
+      - pgdata:/var/lib/postgresql   # the path for postgres 18+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U headcount -d headcount"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
