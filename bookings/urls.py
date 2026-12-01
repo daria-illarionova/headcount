@@ -3,6 +3,7 @@ from django.urls import path
 from bookings.views import (
     BookingDetailView,
     CancelBookingView,
+    ConfirmBookingView,
     SessionBookingCreateView,
 )
 
@@ -17,5 +18,10 @@ urlpatterns = [
         "bookings/<int:booking_id>/cancel",
         CancelBookingView.as_view(),
         name="booking-cancel",
+    ),
+    path(
+        "bookings/<int:booking_id>/confirm",
+        ConfirmBookingView.as_view(),
+        name="booking-confirm",
     ),
 ]

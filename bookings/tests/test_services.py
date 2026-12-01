@@ -8,8 +8,8 @@ from accounts.models import User
 from bookings.models import BookingStatus
 from bookings.ports import Notifier
 from bookings.selectors import spots_taken
-from bookings.services import cancel_booking, create_booking
-from common.exceptions import Conflict, Invalid, NotFound
+from bookings.services import cancel_booking, confirm_booking, create_booking
+from common.exceptions import Conflict, Gone, Invalid, NotFound
 from conftest import NOW, FakeNotifier
 from scheduling.models import ActivityType, Session
 
@@ -277,3 +277,315 @@ def test_rejected_booking_sends_no_notification(
 
     assert callbacks == []
     assert notifier.sent == []
+
+
+# ---- confirm_booking ----
+
+
+@pytest.mark.django_db
+def test_partner_confirms_pending_booking(
+    member: User,
+    other_member: User,
+    make_session: Callable[..., Session],
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    """Checking that the change was saved"""
+    session = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+
+    # Member creates booking
+    booking = create_booking(
+        session_id=session.pk, member=member, partner_id=other_member.pk, now=NOW, notifier=notifier
+    )
+
+    # Partner (other_member) confirms pending booking
+    confirmed = confirm_booking(
+        booking_id=booking.pk, partner=other_member, now=NOW, notifier=notifier
+    )
+
+    booking.refresh_from_db()
+    assert confirmed.status == BookingStatus.CONFIRMED
+    assert booking.status == BookingStatus.CONFIRMED
+    assert booking.spots_held == 2
+
+
+@pytest.mark.django_db
+def test_confirm_is_idempotent_when_already_confirmed(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    session = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+
+    # Member creates booking
+    booking = create_booking(
+        session_id=session.pk, member=member, partner_id=other_member.pk, now=NOW, notifier=notifier
+    )
+
+    # First confirm, not verifying callbacks
+    with django_capture_on_commit_callbacks(execute=True):
+        first = confirm_booking(
+            booking_id=booking.pk,
+            partner=other_member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    # Second confirm with the same input: no error, same state, no extra side effects
+    with django_capture_on_commit_callbacks(execute=True) as second_callbacks:
+        second = confirm_booking(
+            booking_id=booking.pk,
+            partner=other_member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert notifier.sent == [("booking_confirmed", booking.pk)]
+    assert second.pk == first.pk  # Ensuring second confirm is the first confirm
+    assert second.status == BookingStatus.CONFIRMED
+    # assert second.confirmed_at == first.confirmed_at  # Ensures timestamp wasn't overwritten
+    assert len(second_callbacks) == 0  # Ensure the second confirm produced no callbacks
+
+
+@pytest.mark.django_db
+def test_member_and_stranger_cannot_confirm(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    django_user_model: type[User],
+) -> None:
+    session = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+    booking = create_booking(
+        session_id=session.pk, member=member, partner_id=other_member.pk, now=NOW, notifier=notifier
+    )
+
+    # 1. The booking creator (member) cannot confirm on behalf of the partner
+    with (
+        django_capture_on_commit_callbacks(execute=True) as member_callbacks,
+        pytest.raises(NotFound),
+    ):
+        confirm_booking(
+            booking_id=booking.pk,
+            partner=member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert member_callbacks == []
+    assert notifier.sent == []
+
+    # 2. A completely unrelated user (stranger) cannot confirm the booking
+    stranger = django_user_model.objects.create_user(username="jo", password="pw")
+    with (
+        django_capture_on_commit_callbacks(execute=True) as stranger_callbacks,
+        pytest.raises(NotFound),
+    ):
+        confirm_booking(
+            booking_id=booking.pk,
+            partner=stranger,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert stranger_callbacks == []
+    assert notifier.sent == []
+
+
+# Status is cancelled or expired → 409 booking_not_pending
+@pytest.mark.django_db
+def test_cannot_confirm_cancelled_booking(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    session = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+    booking = create_booking(
+        session_id=session.pk,
+        member=member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+    cancel_booking(booking_id=booking.pk, member=member, now=NOW)
+
+    with (
+        django_capture_on_commit_callbacks(execute=True) as callbacks,
+        pytest.raises(Conflict) as exc_info,
+    ):
+        confirm_booking(
+            booking_id=booking.pk,
+            partner=other_member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert exc_info.value.code == "booking_not_pending"
+    assert callbacks == []
+    assert notifier.sent == []
+
+
+@pytest.mark.django_db
+def test_cannot_confirm_at_deadline(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    session = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+    booking = create_booking(
+        session_id=session.pk,
+        member=member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+    assert booking.partner_confirm_by is not None
+
+    # Pass in the exact deadline now=booking.partner_confirm_by;
+    # The boundary itself (now >= partner_confirm_by) must fail
+    with (
+        django_capture_on_commit_callbacks(execute=True) as callbacks,
+        pytest.raises(Gone) as exc_info,
+    ):
+        confirm_booking(
+            booking_id=booking.pk,
+            partner=other_member,
+            now=booking.partner_confirm_by,
+            notifier=notifier,
+        )
+
+    assert exc_info.value.code == "confirm_window_closed"
+    assert callbacks == []
+    assert notifier.sent == []
+
+
+@pytest.mark.django_db
+def test_partner_already_booked_in_session_as_member(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    django_user_model: type[User],
+) -> None:
+    # Case 1: Partner already has an active booking in the session AS A MEMBER
+    session_as_member = make_session(activity_type=ActivityType.TENNIS_DOUBLES, capacity=4)
+    pending_booking_1 = create_booking(
+        session_id=session_as_member.pk,
+        member=member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+    # other_member books solo in the same session before confirming the pair invite
+    create_booking(
+        session_id=session_as_member.pk,
+        member=other_member,
+        partner_id=None,
+        now=NOW,
+        notifier=notifier,
+    )
+
+    with (
+        django_capture_on_commit_callbacks(execute=True) as callbacks_1,
+        pytest.raises(Conflict) as exc_info_1,
+    ):
+        confirm_booking(
+            booking_id=pending_booking_1.pk,
+            partner=other_member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert exc_info_1.value.code == "already_booked"
+    assert callbacks_1 == []
+    assert notifier.sent == []
+
+
+@pytest.mark.django_db
+def test_partner_already_booked_in_session_as_partner(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    django_user_model: type[User],
+) -> None:
+    # Case 2: Partner already has another active booking in the session AS A PARTNER
+    session_as_partner = make_session(activity_type=ActivityType.TENNIS_DOUBLES, capacity=4)
+    third_member = django_user_model.objects.create_user(username="jo", password="pw")
+
+    pending_booking_2 = create_booking(
+        session_id=session_as_partner.pk,
+        member=member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+    other_pair_booking = create_booking(
+        session_id=session_as_partner.pk,
+        member=third_member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+    # other_member confirms third_member's booking first
+    confirm_booking(
+        booking_id=other_pair_booking.pk,
+        partner=other_member,
+        now=NOW,
+        notifier=notifier,
+    )
+
+    with (
+        django_capture_on_commit_callbacks(execute=True) as callbacks_2,
+        pytest.raises(Conflict) as exc_info_2,
+    ):
+        confirm_booking(
+            booking_id=pending_booking_2.pk,
+            partner=other_member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert exc_info_2.value.code == "already_booked"
+    assert callbacks_2 == []
+    assert notifier.sent == []
+
+
+@pytest.mark.django_db
+def test_confirm_notifies_member_after_commit(
+    member: User,
+    other_member: User,
+    make_session: MakeSession,
+    notifier: FakeNotifier,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    """Checking the confirm notifications."""
+    session = make_session(activity_type=ActivityType.TENNIS_DOUBLES)
+    booking = create_booking(
+        session_id=session.pk,
+        member=member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        confirmed = confirm_booking(
+            booking_id=booking.pk,
+            partner=other_member,
+            now=NOW,
+            notifier=notifier,
+        )
+
+    assert confirmed.status == BookingStatus.CONFIRMED
+    assert len(callbacks) == 1
+    assert notifier.sent == [("booking_confirmed", booking.pk)]

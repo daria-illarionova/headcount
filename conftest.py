@@ -67,6 +67,9 @@ class FakeNotifier:
     def partner_invited(self, booking: Booking) -> None:
         self.sent.append(("partner_invited", booking.pk))
 
+    def booking_confirmed(self, booking: Booking) -> None:
+        self.sent.append(("booking_confirmed", booking.pk))
+
 
 @pytest.fixture
 def notifier() -> FakeNotifier:

@@ -1,13 +1,15 @@
 from collections.abc import Callable
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from bookings.models import BookingStatus
 from bookings.ports import Notifier
 from bookings.services import create_booking
 from conftest import NOW
-from scheduling.models import Session
+from scheduling.models import ActivityType, Session
 
 BOOKING_FIELDS = {
     "id",
@@ -74,3 +76,99 @@ def test_unauthenticated_request_is_401(make_session: Callable[..., Session]) ->
     response = APIClient().post(f"/v1/sessions/{session.pk}/bookings", {}, format="json")
 
     assert response.status_code == 401
+
+
+def test_confirm_returns_200_with_booking(
+    api_client: APIClient,
+    member: User,
+    other_member: User,
+    notifier: Notifier,
+    make_session: Callable[..., Session],
+) -> None:
+    # 1. Arrange: other_member invites member; api_client is authenticated as member
+    session = make_session(
+        activity_type=ActivityType.TENNIS_DOUBLES,
+        booking_opens_at=NOW.replace(year=2020),
+    )
+    booking = create_booking(
+        session_id=session.pk,
+        member=other_member,
+        partner_id=member.pk,
+        now=timezone.now(),  # the view checks the deadline against the real clock
+        notifier=notifier,
+    )
+
+    # 2. Act: member (authenticated on api_client) sends POST to confirm
+    response = api_client.post(f"/v1/bookings/{booking.pk}/confirm", {}, format="json")
+
+    # 3. Assert: HTTP 200 and serialized booking returned
+    assert response.status_code == 200
+    assert set(response.data) == BOOKING_FIELDS
+    assert response.data["id"] == booking.pk
+    assert response.data["status"] == BookingStatus.CONFIRMED
+
+
+def test_confirm_by_stranger_returns_404_problem(
+    api_client: APIClient,
+    member: User,
+    other_member: User,
+    notifier: Notifier,
+    make_session: Callable[..., Session],
+    django_user_model: type[User],
+) -> None:
+    # 1. Arrange: member creates a pending pair booking inviting other_member
+    session = make_session(
+        activity_type=ActivityType.TENNIS_DOUBLES,
+        booking_opens_at=NOW.replace(year=2020),
+    )
+    booking = create_booking(
+        session_id=session.pk,
+        member=member,
+        partner_id=other_member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+
+    stranger = django_user_model.objects.create_user(username="jo", password="pw")
+    api_client.force_authenticate(user=stranger)
+
+    # 2. Act: stranger attempts to confirm other_member's booking
+    response = api_client.post(f"/v1/bookings/{booking.pk}/confirm", {}, format="json")
+
+    # 3. Assert: HTTP 404 Problem Details response
+    assert response.status_code == 404
+    assert response["Content-Type"] == "application/problem+json"
+    assert response.data["code"] == "not_found"
+
+
+def test_confirm_after_deadline_returns_410_problem(
+    api_client: APIClient,
+    member: User,
+    other_member: User,
+    notifier: Notifier,
+    make_session: Callable[..., Session],
+) -> None:
+    # 1. Arrange: other_member creates a pending pair booking inviting member
+    session = make_session(
+        activity_type=ActivityType.TENNIS_DOUBLES,
+        booking_opens_at=NOW.replace(year=2020),
+    )
+    booking = create_booking(
+        session_id=session.pk,
+        member=other_member,
+        partner_id=member.pk,
+        now=NOW,
+        notifier=notifier,
+    )
+
+    # Set the confirmation deadline in the past so the view sees it as expired
+    booking.partner_confirm_by = NOW.replace(year=2020)
+    booking.save(update_fields=["partner_confirm_by"])
+
+    # 2. Act: member (authenticated on api_client) attempts to confirm after deadline
+    response = api_client.post(f"/v1/bookings/{booking.pk}/confirm", {}, format="json")
+
+    # 3. Assert: HTTP 410 Problem Details response
+    assert response.status_code == 410
+    assert response["Content-Type"] == "application/problem+json"
+    assert response.data["code"] == "confirm_window_closed"

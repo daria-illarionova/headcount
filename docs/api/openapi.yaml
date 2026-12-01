@@ -167,33 +167,34 @@ paths:
   /bookings/{booking_id}/confirm:
     post:
       operationId: confirmBooking
-      summary: Confirm a +1 booking
-      description: >
-        The named partner confirms a pending +1 booking before its
-        partner_confirm_by deadline. Only the named partner can confirm.
-        Confirming a booking that is already confirmed returns 200 with the
-        same booking, so retries are safe without an Idempotency-Key.
+      summary: Partner confirms a pair booking
+      description: |
+        Called by the invited partner. Anyone else, including the member who
+        created the booking, gets 404 (see ADR 0001). Confirming an already
+        confirmed booking returns 200 with the booking unchanged.
       tags: [Bookings]
       parameters:
         - $ref: "#/components/parameters/BookingId"
       responses:
         "200":
-          description: The booking, now with status "confirmed"
+          description: The booking is confirmed.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Booking" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
         "404":
           $ref: "#/components/responses/NotFound"
-          description: >
-            No such booking, or the caller is not its named partner. Both
-            cases return 404 so callers can't confirm another member's booking exists.
         "409":
           $ref: "#/components/responses/Conflict"
-          description: "not_pending: the booking is not waiting for confirmation (e.g. it was cancelled)."
+          description: >-
+            `booking_not_pending` (the booking was cancelled or expired) or
+            `already_booked` (the partner already has their own booking or a confirmed
+            pair booking in this session).
         "410":
           $ref: "#/components/responses/Gone"
-          description: "confirmation_expired: the partner_confirm_by deadline has passed."
+          description: "`confirm_window_closed`: the partner's confirmation deadline has passed."
   /sessions/{session_id}/waitlist-entries:
     post:
       operationId: joinWaitlist

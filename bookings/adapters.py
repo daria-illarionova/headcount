@@ -19,6 +19,13 @@ class LoggingNotifier:
             booking.partner_confirm_by,
         )
 
+    def booking_confirmed(self, booking: Booking) -> None:
+        logger.info(
+            "notify booking_confirmed booking=%s member=%s",
+            booking.pk,
+            booking.member_id,
+        )
+
 
 def get_notifier() -> Notifier:
     """The one place that picks the adapter. Phase 8 swaps in real email here."""

@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from bookings.adapters import get_notifier
 from bookings.models import Booking
 from bookings.serializers import BookingCreateSerializer, BookingSerializer
-from bookings.services import cancel_booking, create_booking
+from bookings.services import cancel_booking, confirm_booking, create_booking
 from common.auth import current_member
 
 
@@ -59,5 +59,20 @@ class CancelBookingView(APIView):
             booking_id=booking_id,
             member=current_member(request),
             now=timezone.now(),
+        )
+        return Response(BookingSerializer(booking).data)
+
+
+class ConfirmBookingView(APIView):
+    """POST /v1/bookings/{booking_id}/confirm."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request: Request, booking_id: int) -> Response:
+        booking = confirm_booking(
+            booking_id=booking_id,
+            partner=current_member(request),
+            now=timezone.now(),
+            notifier=get_notifier(),
         )
         return Response(BookingSerializer(booking).data)
