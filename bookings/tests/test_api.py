@@ -41,8 +41,11 @@ def test_create_booking_returns_201_location_and_spec_fields(
 def test_conflict_uses_problem_details(
     api_client: APIClient, make_session: Callable[..., Session]
 ) -> None:
-    session = make_session(booking_opens_at=NOW.replace(year=2099))
-
+    session = make_session(
+        booking_opens_at=NOW.replace(year=2099),
+        starts_at=NOW.replace(year=2100),
+        ends_at=NOW.replace(year=2100, hour=13),
+    )
     response = api_client.post(f"/v1/sessions/{session.pk}/bookings", {}, format="json")
 
     assert response.status_code == 409

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 
 from scheduling.models import Session
 
@@ -36,6 +37,42 @@ class Booking(models.Model):
 
     class Meta:
         ordering = ("created_at", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(status__in=BookingStatus.values),
+                name="booking_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(partner__isnull=True, spots_held=1) | Q(partner__isnull=False, spots_held=2)
+                ),
+                name="booking_spots_match_partner",
+            ),
+            models.CheckConstraint(
+                condition=~Q(partner=F("member")),
+                name="booking_partner_not_member",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status=BookingStatus.CANCELLED, cancelled_at__isnull=False)
+                    | (~Q(status=BookingStatus.CANCELLED) & Q(cancelled_at__isnull=True))
+                ),
+                name="booking_cancelled_at_iff_cancelled",
+            ),
+            models.UniqueConstraint(
+                fields=("session", "member"),
+                condition=Q(status__in=ACTIVE_STATUSES),
+                name="booking_one_active_per_member",
+            ),
+        )
+        indexes = (
+            models.Index(
+                fields=["session"],
+                include=["spots_held"],
+                condition=Q(status__in=ACTIVE_STATUSES),
+                name="booking_active_spots_idx",
+            ),
+        )
 
     def __str__(self) -> str:
         return f"Booking {self.pk} ({self.status})"

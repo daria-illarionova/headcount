@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import F, Q
 
 from clubs.models import Club
 
@@ -24,6 +25,20 @@ class Session(models.Model):
 
     class Meta:
         ordering = ("starts_at", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(capacity__gte=1),
+                name="session_capacity_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(ends_at__gt=F("starts_at")),
+                name="session_ends_after_start",
+            ),
+            models.CheckConstraint(
+                condition=Q(booking_opens_at__lt=F("starts_at")),
+                name="session_booking_opens_before_start",
+            ),
+        )
 
     def __str__(self) -> str:
         return f"{self.title} ({self.starts_at:%Y-%m-%d %H:%M})"
