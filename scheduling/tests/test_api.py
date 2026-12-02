@@ -2,6 +2,8 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -185,3 +187,20 @@ def test_errors_carry_the_request_id(api_client: APIClient, db: None) -> None:
 
     assert response["X-Request-ID"].startswith("req_")
     assert response.data["request_id"] == response["X-Request-ID"]
+
+
+# ----- Database -----
+
+
+def test_session_list_query_count_does_not_grow(
+    api_client: APIClient, club: Club, make_session: MakeSession
+) -> None:
+    make_days(make_session, 1)
+    with CaptureQueriesContext(connection) as one_session:
+        api_client.get(sessions_url(club))
+
+    make_days(make_session, 2, 3, 4, 5, 6)
+    with CaptureQueriesContext(connection) as six_sessions:
+        api_client.get(sessions_url(club))
+
+    assert len(six_sessions.captured_queries) == len(one_session.captured_queries)

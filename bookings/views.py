@@ -45,8 +45,7 @@ class BookingDetailView(generics.RetrieveAPIView[Booking]):
     lookup_url_kwarg = "booking_id"
 
     def get_queryset(self) -> QuerySet[Booking]:
-        member = current_member(self.request)
-        return Booking.objects.filter(member=member).select_related("session")
+        return Booking.objects.select_related("session").filter(member=current_member(self.request))
 
 
 class CancelBookingView(APIView):
