@@ -26,7 +26,7 @@ def other_member(db: None) -> User:
 
 @pytest.fixture
 def club(db: None) -> Club:
-    return Club.objects.create(name="Queen West Tennis")
+    return Club.objects.create(name="Queen West Tennis", time_zone="America/Toronto")
 
 
 @pytest.fixture
