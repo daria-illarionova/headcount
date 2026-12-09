@@ -92,10 +92,24 @@ def cancel_booking(*, booking_id: int, member: User, now: datetime) -> Booking:
 def confirm_booking(
     *, booking_id: int, partner: User, now: datetime, notifier: Notifier
 ) -> Booking:
-    # Rule 1: only the invited partner can see this action (ADR 0001); lock the row.
-    booking = Booking.objects.select_for_update().filter(pk=booking_id, partner=partner).first()
-    if booking is None:
+    # Rule 1: only the invited partner can see this action (ADR 0001).
+
+    # found = …filter(…).first() (no lock)
+    # # Finds the booking and checks the caller is its partner, just to learn the session_id.
+    # Not locking yet keeps the lock order correct.
+    found = Booking.objects.filter(pk=booking_id, partner=partner).first()
+    if found is None:
         raise NotFound(detail=f"Booking {booking_id} does not exist.")
+
+    # Lock order (ADR 0007): the session row first, then the booking.
+    # Confirmations for one session now run one at a time, so rule 5 can't race.
+
+    # Takes the session lock. A second confirmation/a new booking, for the same session waits here.
+    Session.objects.select_for_update().get(pk=found.session_id)
+
+    # Locks the booking and re-reads it. While you were waiting for the session lock,
+    # someone might have cancelled it, so rules 2–6 must check fresh data, not found.
+    booking = Booking.objects.select_for_update().get(pk=found.pk)
 
     # Rule 2: idempotent replay. Same answer, no second notification.
     if booking.status == BookingStatus.CONFIRMED:
@@ -116,7 +130,6 @@ def confirm_booking(
             f"The window to confirm booking {booking.pk} closed at {deadline.isoformat()}.",
         )
 
-    # TODO(phase-4): DB constraint for one active booking per user per session.
     # Rule 5: the partner can't commit to two bookings in one session. Bookings they
     # created count; invitations they haven't accepted (pending, as partner) don't.
     partner_already_booked = (
