@@ -59,10 +59,11 @@ PostgreSQL.
 
 Status: **Protected** (a control exists and is tested), **Partial** (some
 protection, more planned), **Gap** (no protection yet; the planned fix is named).
+ 
 
 | # | Entry point | STRIDE | Threat | Current control | Status |
 |---|---|---|---|---|---|
-| 1 | Any endpoint (HTTP Basic login) | Spoofing | An attacker guesses a member's password by trying many passwords | Passwords are hashed by Django; there is no limit on attempts | Gap: Argon2 (Part 2), login rate limiting (Part 7) |
+| 1 | Any endpoint (HTTP Basic login) | Spoofing | An attacker guesses a member's password by trying many passwords | Passwords hashed with Argon2id (Part 2); no limit on attempts | Partial: login rate limiting (Part 7) |
 | 2 | `POST /v1/sessions/{id}/bookings` | Tampering | A member books for someone else by sending another member's id | The member always comes from `request.user`, never from the request body | Protected |
 | 3 | `POST /v1/sessions/{id}/bookings` | Denial of service | A script creates and cancels thousands of bookings a minute | None | Gap: rate limiting on booking endpoints (Part 7) |
 | 4 | `POST /v1/sessions/{id}/bookings` | Tampering | Two simultaneous requests overbook a session | Session-row lock (ADR 0007), covered by `test_concurrency.py` | Protected |

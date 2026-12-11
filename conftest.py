@@ -74,3 +74,12 @@ class FakeNotifier:
 @pytest.fixture
 def notifier() -> FakeNotifier:
     return FakeNotifier()
+
+
+# ----- Password Hashing -----
+
+
+@pytest.fixture(autouse=True)
+def fast_password_hasher(settings: Any) -> None:  # pytest-django's settings fixture
+    """Argon2 is deliberately slow; test passwords protect nothing."""
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
