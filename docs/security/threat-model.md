@@ -1,0 +1,89 @@
+# Headcount threat model
+
+- Last reviewed: 2026-12-11 (Phase 5, Part 1)
+- Update this file whenever an endpoint, a role or a trust boundary changes, and
+  when a "Gap" row is fixed (change its status and name the commit or ADR).
+
+## What we are building
+
+Headcount is a JSON API for club session bookings. Members book sessions (alone or
+as a pair with a partner), confirm pair invitations, and cancel bookings. Clubs
+publish sessions with a capacity. The API is a Django + DRF monolith backed by
+PostgreSQL.
+
+### Actors
+
+| Actor | Trust | Description |
+|---|---|---|
+| Anonymous internet user | Untrusted | Anyone who can reach the API, with no credentials |
+| Member | Authenticated | Books, confirms and cancels their own bookings |
+| Organizer | Authenticated, elevated (Part 6) | Creates and edits sessions for their club |
+| Club owner | Authenticated, elevated (Part 6) | Manages a club and its organizers |
+| Staff / superuser | Fully trusted | Uses the Django admin |
+| Attacker with a member account | Authenticated, hostile | Tries to go beyond a member's rights |
+
+### Entry points
+
+| Entry point | Who should use it |
+|---|---|
+| `GET /v1/clubs/{club_id}/sessions` | Members |
+| `POST /v1/clubs/{club_id}/sessions` | Organizers of that club (Part 6) |
+| `GET /v1/sessions/{session_id}` | Members |
+| `POST /v1/sessions/{session_id}/bookings` | Members |
+| `GET /v1/bookings/{booking_id}` | The booking's member |
+| `POST /v1/bookings/{booking_id}/cancel` | The booking's member |
+| `POST /v1/bookings/{booking_id}/confirm` | The booking's partner |
+| `/admin/` | Staff only |
+| PostgreSQL port 5432 | The API only |
+
+## Assets
+
+| Asset | Why it matters |
+|---|---|
+| Member accounts and passwords | A stolen account lets an attacker book, cancel and read as that member |
+| Booking and attendance data | Personal data (who attends what, with whom); confidentiality and privacy |
+| Session schedules and capacity | Clubs and members rely on them being correct (integrity) |
+| Service availability at booking time | Popular sessions fill in minutes; downtime means lost bookings |
+| `DJANGO_SECRET_KEY` and database credentials | Anyone holding them can forge sessions or read the whole database |
+
+## Trust boundaries
+
+1. **Internet -> API.** Everything arriving here is untrusted: it is authenticated,
+   authorized and validated at this boundary.
+2. **API -> PostgreSQL.** Only the API talks to the database; constraints enforce
+   the core rules even if the API has a bug.
+3. **API -> notification adapter.** Notifications are sent only after commit
+   (`transaction.on_commit`), through the `Notifier` port.
+
+## Threats
+
+Status: **Protected** (a control exists and is tested), **Partial** (some
+protection, more planned), **Gap** (no protection yet; the planned fix is named).
+
+| # | Entry point | STRIDE | Threat | Current control | Status |
+|---|---|---|---|---|---|
+| 1 | Any endpoint (HTTP Basic login) | Spoofing | An attacker guesses a member's password by trying many passwords | Passwords are hashed by Django; there is no limit on attempts | Gap: Argon2 (Part 2), login rate limiting (Part 7) |
+| 2 | `POST /v1/sessions/{id}/bookings` | Tampering | A member books for someone else by sending another member's id | The member always comes from `request.user`, never from the request body | Protected |
+| 3 | `POST /v1/sessions/{id}/bookings` | Denial of service | A script creates and cancels thousands of bookings a minute | None | Gap: rate limiting on booking endpoints (Part 7) |
+| 4 | `POST /v1/sessions/{id}/bookings` | Tampering | Two simultaneous requests overbook a session | Session-row lock (ADR 0007), covered by `test_concurrency.py` | Protected |
+| 5 | `POST /v1/clubs/{id}/sessions` | Tampering | An anonymous user creates sessions | `IsAuthenticated` is the default permission for every endpoint | Protected (Part 1) |
+| 6 | `POST /v1/clubs/{id}/sessions` | Elevation of privilege | Any logged-in member creates or floods sessions in any club | Authentication only; no role check | Gap: organizer role per club (Part 6) |
+| 7 | `GET /v1/bookings/{id}` | Information disclosure | A member reads another member's booking by changing the id in the URL | The queryset is filtered to `member=request.user`; other bookings return 404 (ADR 0001) | Protected |
+| 8 | `POST /v1/bookings/{id}/cancel` | Elevation of privilege | A member cancels someone else's booking | `cancel_booking` looks the booking up with `member=request.user`; others get 404 | Protected |
+| 9 | `POST /v1/bookings/{id}/cancel` | Repudiation | A member denies cancelling, and nothing shows who did it | `cancelled_at` is stored and requests are logged with a request ID, but the user who cancelled is not stored | Partial: store the actor in an audit log (Part 7) |
+| 10 | `POST /v1/bookings/{id}/confirm` | Elevation of privilege | Someone other than the invited partner confirms a pair booking | The booking is looked up with `partner=request.user`; everyone else gets 404 | Protected |
+| 11 | `GET /v1/clubs/{id}/sessions` | Information disclosure | A member of one club reads another club's private schedule | Authentication only; any member can read any club | Gap: decide per-club visibility (Part 6, multi-tenant isolation) |
+| 12 | `/admin/` | Spoofing | An attacker brute-forces a staff password | Django admin login with hashed passwords; no attempt limit | Gap: rate limiting (Part 7); strong staff passwords |
+| 13 | All endpoints | Information disclosure | Passwords sent with HTTP Basic are read on the network | Local development only; no HTTPS yet | Gap: token authentication (Part 4), HTTPS in deployment (Phase 7) |
+| 14 | All endpoints | Information disclosure | An unexpected error leaks a stack trace or SQL to the client | The exception handler returns a generic 500 Problem Details body and logs the details server-side | Protected |
+| 15 | List endpoints | Denial of service | A client requests a huge page to overload the database | Cursor pagination with `limit` capped at 100; unknown query parameters are rejected | Protected |
+| 16 | PostgreSQL port 5432 | Information disclosure | Someone on the local network connects to the database | Docker publishes the port on `127.0.0.1` only | Protected locally; revisit for deployment (Phase 7) |
+| 17 | Configuration | Spoofing | A leaked `DJANGO_SECRET_KEY` lets an attacker forge signed data | The key lives in `.env`, which Git ignores; `.env.example` holds only safe values | Partial: secrets management for deployment (Part 7, Phase 7) |
+
+## Open decisions
+
+- **Club visibility (row 11):** are session schedules public to every member, or
+  only to members of that club? Decide in Part 6 and record it as an ADR.
+- **Account deletion:** cancel future bookings, then deactivate and anonymize the
+  user instead of deleting the row (the schema review's PROTECT decision). Build in
+  Part 6.
