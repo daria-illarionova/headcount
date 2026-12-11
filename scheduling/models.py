@@ -14,7 +14,7 @@ PARTNER_REQUIRED = {ActivityType.TENNIS_DOUBLES}
 
 
 class Session(models.Model):
-    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="sessions")
+    club = models.ForeignKey(Club, on_delete=models.PROTECT, related_name="sessions")
     activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
     title = models.CharField(max_length=100)
     starts_at = models.DateTimeField()
@@ -37,6 +37,10 @@ class Session(models.Model):
             models.CheckConstraint(
                 condition=Q(booking_opens_at__lt=F("starts_at")),
                 name="session_booking_opens_before_start",
+            ),
+            models.CheckConstraint(
+                condition=Q(activity_type__in=ActivityType.values),
+                name="session_activity_type_valid",
             ),
         )
 

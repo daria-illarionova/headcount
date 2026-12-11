@@ -17,18 +17,19 @@ ACTIVE_STATUSES = (BookingStatus.PENDING_PARTNER, BookingStatus.CONFIRMED)
 
 
 class Booking(models.Model):
-    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="bookings")
+    session = models.ForeignKey(Session, on_delete=models.PROTECT, related_name="bookings")
     member = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bookings"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bookings"
     )
+    # Pair bookings only; PROTECT because a pair booking can't lose its partner (ADR review).
     partner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
-        # If the partner's account is deleted, keep the booking, with partner emptied
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         related_name="partner_bookings",
     )
+
     status = models.CharField(max_length=20, choices=BookingStatus.choices)
     spots_held = models.PositiveSmallIntegerField()
     partner_confirm_by = models.DateTimeField(null=True, blank=True)
@@ -58,6 +59,17 @@ class Booking(models.Model):
                     | (~Q(status=BookingStatus.CANCELLED) & Q(cancelled_at__isnull=True))
                 ),
                 name="booking_cancelled_at_iff_cancelled",
+            ),
+            # If it's pending, then it must have a deadline
+            models.CheckConstraint(
+                condition=~Q(status=BookingStatus.PENDING_PARTNER)
+                | Q(partner_confirm_by__isnull=False),
+                name="booking_pending_has_deadline",
+            ),
+            # If it's expired, it must be a pair booking
+            models.CheckConstraint(
+                condition=~Q(status=BookingStatus.EXPIRED) | Q(partner__isnull=False),
+                name="booking_expired_is_pair",
             ),
             models.UniqueConstraint(
                 fields=("session", "member"),
