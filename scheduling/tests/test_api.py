@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
@@ -204,3 +205,22 @@ def test_session_list_query_count_does_not_grow(
         api_client.get(sessions_url(club))
 
     assert len(six_sessions.captured_queries) == len(one_session.captured_queries)
+
+
+# ----- Security -----
+
+
+def test_anonymous_request_creates_nothing(club: Club) -> None:
+    APIClient().post(sessions_url(club), session_payload(), format="json")
+
+    assert not Session.objects.filter(club=club).exists()
+
+
+@pytest.mark.xfail(
+    reason="DRF returns 403 without a login; the spec says 401. Fixed in Phase 5 Part 4.",
+    strict=True,
+)
+def test_anonymous_cannot_create_session(club: Club) -> None:
+    response = APIClient().post(sessions_url(club), session_payload(), format="json")
+
+    assert response.status_code == 401

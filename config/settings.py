@@ -148,6 +148,7 @@ MAILERS = {
 # Tell DRF to use exception handler
 REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "common.api.problem_details_handler",
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
 }
 
 LOGGING = {
