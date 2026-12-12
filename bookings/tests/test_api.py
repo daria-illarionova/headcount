@@ -1,6 +1,5 @@
 from collections.abc import Callable
 
-import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -70,9 +69,6 @@ def test_another_members_booking_is_404(
     assert response.status_code == 404
 
 
-@pytest.mark.xfail(
-    reason="DRF returns 403 without a login; the spec says 401. Fixed in Phase 5.", strict=True
-)
 def test_unauthenticated_request_is_401(make_session: Callable[..., Session]) -> None:
     session = make_session()
 

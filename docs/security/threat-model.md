@@ -75,12 +75,13 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 | 10 | `POST /v1/bookings/{id}/confirm` | Elevation of privilege | Someone other than the invited partner confirms a pair booking | The booking is looked up with `partner=request.user`; everyone else gets 404 | Protected |
 | 11 | `GET /v1/clubs/{id}/sessions` | Information disclosure | A member of one club reads another club's private schedule | Authentication only; any member can read any club | Gap: decide per-club visibility (Part 6, multi-tenant isolation) |
 | 12 | `/admin/` | Spoofing | An attacker brute-forces a staff password | Django admin login with hashed passwords; no attempt limit | Gap: rate limiting (Part 7); strong staff passwords |
-| 13 | All endpoints | Information disclosure | Passwords sent with HTTP Basic are read on the network | Local development only; no HTTPS yet | Gap: token authentication (Part 4), HTTPS in deployment (Phase 7) |
+| 13 | All endpoints | Information disclosure | Passwords sent with HTTP Basic are read on the network | HTTP Basic removed; the password is sent only to /v1/auth/token; JWTs on every other request | Partial: HTTPS in deployment (Phase 7) |
 | 14 | All endpoints | Information disclosure | An unexpected error leaks a stack trace or SQL to the client | The exception handler returns a generic 500 Problem Details body and logs the details server-side | Protected |
 | 15 | List endpoints | Denial of service | A client requests a huge page to overload the database | Cursor pagination with `limit` capped at 100; unknown query parameters are rejected | Protected |
 | 16 | PostgreSQL port 5432 | Information disclosure | Someone on the local network connects to the database | Docker publishes the port on `127.0.0.1` only | Protected locally; revisit for deployment (Phase 7) |
 | 17 | Configuration | Spoofing | A leaked `DJANGO_SECRET_KEY` lets an attacker forge signed data | The key lives in `.env`, which Git ignores; `.env.example` holds only safe values | Partial: secrets management for deployment (Part 7, Phase 7) |
 | 18 | Configuration | Denial of service | Production emails (partner invitations, confirmations) are silently never sent, because email uses the console backend | `check --deploy` reports `mail.E001` | Gap: real email adapter and email settings (Phase 8) |
+| 19 | All API endpoints | Spoofing | A stolen access or refresh token is used to act as the member | Access tokens expire after 15 minutes; refresh tokens rotate and are blacklisted after use or logout (ADR 0008) | Partial: browser token storage (Part 9) |
 
 ## Open decisions
 

@@ -12,6 +12,78 @@ security:
   - bearerAuth: []
 
 paths:
+  /auth/token:
+    post:
+      operationId: obtainToken
+      summary: Log in with a username and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Tokens issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /auth/token/refresh:
+    post:
+      operationId: refreshToken
+      summary: Exchange a refresh token for a new token pair (rotation)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh]
+              properties:
+                refresh:
+                  type: string
+      responses:
+        "200":
+          description: New tokens issued; the old refresh token is blacklisted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /auth/token/revoke:
+    post:
+      operationId: revokeToken
+      summary: Log out by blacklisting a refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh]
+              properties:
+                refresh:
+                  type: string
+      responses:
+        "200":
+          description: The refresh token is blacklisted.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+          
   /clubs/{club_id}/sessions:
     parameters:
       - $ref: "#/components/parameters/ClubId"
@@ -311,6 +383,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+      bearerFormat: JWT
 
   parameters:
     ClubId:
@@ -355,6 +428,17 @@ components:
       schema: { type: integer }
 
   schemas:
+    TokenPair:
+      type: object
+      required: [access, refresh]
+      properties:
+        access:
+          type: string
+          description: JWT access token, valid for 15 minutes.
+        refresh:
+          type: string
+          description: JWT refresh token, valid for 7 days, single use.
+
     ActivityType:
       type: string
       enum: [tennis_doubles, run_club, mat_pilates]
