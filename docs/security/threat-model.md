@@ -80,6 +80,7 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 | 15 | List endpoints | Denial of service | A client requests a huge page to overload the database | Cursor pagination with `limit` capped at 100; unknown query parameters are rejected | Protected |
 | 16 | PostgreSQL port 5432 | Information disclosure | Someone on the local network connects to the database | Docker publishes the port on `127.0.0.1` only | Protected locally; revisit for deployment (Phase 7) |
 | 17 | Configuration | Spoofing | A leaked `DJANGO_SECRET_KEY` lets an attacker forge signed data | The key lives in `.env`, which Git ignores; `.env.example` holds only safe values | Partial: secrets management for deployment (Part 7, Phase 7) |
+| 18 | Configuration | Denial of service | Production emails (partner invitations, confirmations) are silently never sent, because email uses the console backend | `check --deploy` reports `mail.E001` | Gap: real email adapter and email settings (Phase 8) |
 
 ## Open decisions
 
