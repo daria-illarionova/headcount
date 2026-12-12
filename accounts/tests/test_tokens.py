@@ -83,3 +83,16 @@ def test_refresh_rotates_and_revoke_blocks_reuse(account: User) -> None:
         "/v1/auth/token/refresh", {"refresh": rotated.data["refresh"]}, format="json"
     )
     assert after.status_code == 401
+
+
+@pytest.mark.django_db
+def test_refresh_token_cannot_be_used_as_an_access_token(account: User) -> None:
+    refresh = obtain(APIClient()).data["refresh"]
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh}")
+
+    response = client.get("/v1/bookings/999")
+
+    # Optional: print(response.data), to see why it was refused
+    # print(response.data)
+    assert response.status_code == 401
