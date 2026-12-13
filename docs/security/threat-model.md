@@ -90,3 +90,8 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 - **Account deletion:** cancel future bookings, then deactivate and anonymize the
   user instead of deleting the row (the schema review's PROTECT decision). Build in
   Part 6.
+- **Social login:** not offered yet. If added, use OpenID Connect through a
+  maintained library (authorization code flow with PKCE), link accounts by
+  `iss` + `sub` in an `ExternalIdentity` table, trust `email` only when
+  `email_verified` is true, and issue Headcount's own JWT pair after login
+  (Phase 5, Part 5).
