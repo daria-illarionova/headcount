@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from pytest_django import DjangoCaptureOnCommitCallbacks
@@ -9,6 +10,7 @@ from bookings.models import BookingStatus
 from bookings.ports import Notifier
 from bookings.selectors import spots_taken
 from bookings.services import cancel_booking, confirm_booking, create_booking
+from clubs.models import Membership, Role
 from common.exceptions import Conflict, Gone, Invalid, NotFound
 from conftest import NOW, FakeNotifier
 from scheduling.models import ActivityType, Session
@@ -158,6 +160,10 @@ def test_pair_needs_two_free_spots(
 
     # Solo member books a spot before the pair
     solo_member = User.objects.create_user(username="jo", password="pw")
+
+    # Phase 5: Membership
+    Membership.objects.create(club=session.club, user=solo_member, role=Role.MEMBER)
+
     solo_booking = create_booking(
         session_id=session.pk, member=solo_member, partner_id=None, now=NOW, notifier=notifier
     )
@@ -522,6 +528,9 @@ def test_partner_already_booked_in_session_as_partner(
     session_as_partner = make_session(activity_type=ActivityType.TENNIS_DOUBLES, capacity=4)
     third_member = django_user_model.objects.create_user(username="jo", password="pw")
 
+    # Phase 5: Membership
+    Membership.objects.create(club=session_as_partner.club, user=third_member, role=Role.MEMBER)
+
     pending_booking_2 = create_booking(
         session_id=session_as_partner.pk,
         member=member,
@@ -589,3 +598,38 @@ def test_confirm_notifies_member_after_commit(
     assert confirmed.status == BookingStatus.CONFIRMED
     assert len(callbacks) == 1
     assert notifier.sent == [("booking_confirmed", booking.pk)]
+
+
+# ---- Authorization Model: Membership testing ----
+
+
+@pytest.mark.django_db
+def test_non_member_cannot_book(
+    make_session: MakeSession, django_user_model: Any, notifier: FakeNotifier
+) -> None:
+    stranger = django_user_model.objects.create_user("jo")
+
+    with pytest.raises(NotFound):
+        create_booking(
+            session_id=make_session().pk,
+            member=stranger,
+            partner_id=None,
+            now=NOW,
+            notifier=notifier,
+        )
+
+
+@pytest.mark.django_db
+def test_partner_must_be_a_club_member(
+    make_session: MakeSession, member: User, django_user_model: Any, notifier: FakeNotifier
+) -> None:
+    outsider = django_user_model.objects.create_user("jo")
+
+    with pytest.raises(Invalid):
+        create_booking(
+            session_id=make_session(activity_type=ActivityType.TENNIS_DOUBLES).pk,
+            member=member,
+            partner_id=outsider.pk,
+            now=NOW,
+            notifier=notifier,
+        )

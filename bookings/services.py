@@ -7,6 +7,7 @@ from accounts.models import User
 from bookings.models import ACTIVE_STATUSES, Booking, BookingStatus
 from bookings.ports import Notifier
 from bookings.selectors import spots_taken
+from clubs.selectors import is_member
 from common.exceptions import Conflict, Gone, Invalid, NotFound
 from scheduling.models import Session
 
@@ -25,6 +26,10 @@ def create_booking(
     if session is None:
         raise NotFound(detail=f"Session {session_id} does not exist.")
 
+    # Tenant isolation (ADR 0009): a session in a club you don't belong to doesn't exist for you.
+    if not is_member(member, session.club_id):
+        raise NotFound(detail=f"Session {session_id} does not exist.")
+
     if now < session.booking_opens_at:
         raise Conflict(
             "booking_not_open",
@@ -41,6 +46,10 @@ def create_booking(
         partner = User.objects.filter(pk=partner_id).first()
         if partner is None:
             raise Invalid(detail=f"partner_id {partner_id} does not match a member.")
+
+        # Tenant isolation (ADR 0009): a partner must belong to the session's club
+        if not is_member(partner, session.club_id):
+            raise Invalid(detail=f"partner_id {partner_id} is not a member of this club.")
 
     spots_needed = 2 if partner else 1
     if spots_taken(session) + spots_needed > session.capacity:

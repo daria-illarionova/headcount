@@ -4,12 +4,15 @@ from django.db.models import F, QuerySet
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from rest_framework import generics, status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
 from bookings.selectors import with_spots_taken
 from clubs.models import Club
+from clubs.permissions import ClubSessionsAccess
+from common.auth import current_member
 from common.pagination import HeadcountCursorPagination
 from common.query import validated_query
 from scheduling.models import Session
@@ -20,6 +23,8 @@ class ClubSessionListCreateView(generics.ListCreateAPIView[Session]):
     """GET and POST /v1/clubs/{club_id}/sessions."""
 
     pagination_class = HeadcountCursorPagination
+
+    permission_classes = (IsAuthenticated, ClubSessionsAccess)
 
     def get_club(self) -> Club:
         return get_object_or_404(Club, pk=self.kwargs["club_id"])
@@ -73,6 +78,9 @@ class ClubSessionListCreateView(generics.ListCreateAPIView[Session]):
 class SessionDetailView(generics.RetrieveAPIView[Session]):
     """GET /v1/sessions/{session_id}."""
 
-    queryset = Session.objects.all()
     serializer_class = SessionSerializer
     lookup_url_kwarg = "session_id"
+
+    def get_queryset(self) -> QuerySet[Session]:
+        # Tenant isolation: only sessions in clubs the caller belongs to (ADR 0009).
+        return Session.objects.filter(club__memberships__user=current_member(self.request))

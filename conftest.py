@@ -8,7 +8,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from clubs.models import Club
+from clubs.models import Club, Membership, Role
 from scheduling.models import ActivityType, Session
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
@@ -25,8 +25,13 @@ def other_member(db: None) -> User:
 
 
 @pytest.fixture
-def club(db: None) -> Club:
-    return Club.objects.create(name="Queen West Tennis", time_zone="America/Toronto")
+def club(member: User, other_member: User) -> Club:
+    club = Club.objects.create(name="Harbourfront Tennis", time_zone="America/Toronto")
+    # alex organizes; sam is a regular member.
+    # Tests for other roles add their own memberships.
+    Membership.objects.create(club=club, user=member, role=Role.ORGANIZER)
+    Membership.objects.create(club=club, user=other_member, role=Role.MEMBER)
+    return club
 
 
 @pytest.fixture

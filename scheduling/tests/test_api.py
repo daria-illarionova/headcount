@@ -219,3 +219,44 @@ def test_anonymous_cannot_create_session(club: Club) -> None:
     response = APIClient().post(sessions_url(club), session_payload(), format="json")
 
     assert response.status_code == 401
+
+
+# ---- permissions and tenant isolation ----
+
+
+def client_for(user: User) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
+
+
+def test_member_can_list_sessions(
+    club: Club, other_member: User, make_session: MakeSession
+) -> None:
+    make_session()
+
+    assert client_for(other_member).get(sessions_url(club)).status_code == 200
+
+
+def test_member_cannot_create_session(club: Club, other_member: User) -> None:
+    response = client_for(other_member).post(sessions_url(club), session_payload(), format="json")
+
+    assert response.status_code == 403
+    assert response.data["code"] == "forbidden"
+
+
+def test_non_member_cannot_see_the_club(club: Club, django_user_model: Any) -> None:
+    stranger = django_user_model.objects.create_user("jo")
+    client = client_for(stranger)
+
+    assert client.get(sessions_url(club)).status_code == 404
+    assert client.post(sessions_url(club), session_payload(), format="json").status_code == 404
+
+
+def test_non_member_cannot_see_a_session(
+    club: Club, django_user_model: Any, make_session: MakeSession
+) -> None:
+    session = make_session()
+    stranger = django_user_model.objects.create_user("jo")
+
+    assert client_for(stranger).get(f"/v1/sessions/{session.pk}").status_code == 404
