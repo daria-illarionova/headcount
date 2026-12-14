@@ -377,6 +377,20 @@ paths:
               schema: { $ref: "#/components/schemas/BookingList" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "400": { $ref: "#/components/responses/BadRequest" }
+  /me:
+    delete:
+      operationId: deleteMyAccount
+      summary: Delete the caller's account
+      description: |
+        Cancels the caller's upcoming bookings (as member or partner), removes
+        their club memberships, revokes their refresh tokens, and anonymizes and
+        deactivates the account. Past bookings are kept as anonymous history
+        (ADR 0009). The current access token stops working immediately.
+      responses:
+        "204":
+          description: The account was deleted.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
 
 components:
   securitySchemes:

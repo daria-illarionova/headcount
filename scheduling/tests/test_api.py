@@ -9,7 +9,7 @@ from rest_framework.test import APIClient
 from accounts.models import User
 from bookings.ports import Notifier
 from bookings.services import create_booking
-from clubs.models import Club
+from clubs.models import Club, Membership, Role
 from conftest import NOW
 from scheduling.models import ActivityType, Session
 
@@ -260,3 +260,24 @@ def test_non_member_cannot_see_a_session(
     stranger = django_user_model.objects.create_user("jo")
 
     assert client_for(stranger).get(f"/v1/sessions/{session.pk}").status_code == 404
+
+
+def test_owner_can_create_session(club: Club, django_user_model: Any) -> None:
+    owner = django_user_model.objects.create_user("olivia")
+    Membership.objects.create(club=club, user=owner, role=Role.OWNER)
+
+    response = client_for(owner).post(sessions_url(club), session_payload(), format="json")
+
+    assert response.status_code == 201
+
+
+def test_member_of_one_club_cannot_see_another_clubs_session(
+    club: Club, other_member: User, make_session: MakeSession
+) -> None:
+    session_in_a = make_session()  # in `club`, where sam is a member
+    other_club = Club.objects.create(name="Kits Beach Pilates", time_zone="America/Vancouver")
+    session_in_b = make_session(club=other_club)  # sam has no membership here
+    client = client_for(other_member)
+
+    assert client.get(f"/v1/sessions/{session_in_a.pk}").status_code == 200
+    assert client.get(f"/v1/sessions/{session_in_b.pk}").status_code == 404
