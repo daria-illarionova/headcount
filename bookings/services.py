@@ -158,3 +158,12 @@ def confirm_booking(
     booking.save(update_fields=["status"])
     transaction.on_commit(lambda: notifier.booking_confirmed(booking))
     return booking
+
+
+def cancel_future_bookings_for(*, user: User, now: datetime) -> int:
+    """Cancel the user's upcoming active bookings, as member or partner. Returns how many."""
+    return Booking.objects.filter(
+        Q(member=user) | Q(partner=user),
+        status__in=ACTIVE_STATUSES,
+        session__starts_at__gt=now,
+    ).update(status=BookingStatus.CANCELLED, cancelled_at=now)

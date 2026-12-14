@@ -68,12 +68,12 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 | 3 | `POST /v1/sessions/{id}/bookings` | Denial of service | A script creates and cancels thousands of bookings a minute | None | Gap: rate limiting on booking endpoints (Part 7) |
 | 4 | `POST /v1/sessions/{id}/bookings` | Tampering | Two simultaneous requests overbook a session | Session-row lock (ADR 0007), covered by `test_concurrency.py` | Protected |
 | 5 | `POST /v1/clubs/{id}/sessions` | Tampering | An anonymous user creates sessions | `IsAuthenticated` is the default permission for every endpoint | Protected (Part 1) |
-| 6 | `POST /v1/clubs/{id}/sessions` | Elevation of privilege | Any logged-in member creates or floods sessions in any club | Authentication only; no role check | Gap: organizer role per club (Part 6) |
+| 6 | `POST /v1/clubs/{id}/sessions` | Elevation of privilege | Any logged-in member creates or floods sessions in any club | Authentication only; no role check | Protected (Part 6, ADR 0009)". For their controls, use "ClubSessionsAccess: managers only |
 | 7 | `GET /v1/bookings/{id}` | Information disclosure | A member reads another member's booking by changing the id in the URL | The queryset is filtered to `member=request.user`; other bookings return 404 (ADR 0001) | Protected |
 | 8 | `POST /v1/bookings/{id}/cancel` | Elevation of privilege | A member cancels someone else's booking | `cancel_booking` looks the booking up with `member=request.user`; others get 404 | Protected |
 | 9 | `POST /v1/bookings/{id}/cancel` | Repudiation | A member denies cancelling, and nothing shows who did it | `cancelled_at` is stored and requests are logged with a request ID, but the user who cancelled is not stored | Partial: store the actor in an audit log (Part 7) |
 | 10 | `POST /v1/bookings/{id}/confirm` | Elevation of privilege | Someone other than the invited partner confirms a pair booking | The booking is looked up with `partner=request.user`; everyone else gets 404 | Protected |
-| 11 | `GET /v1/clubs/{id}/sessions` | Information disclosure | A member of one club reads another club's private schedule | Authentication only; any member can read any club | Gap: decide per-club visibility (Part 6, multi-tenant isolation) |
+| 11 | `GET /v1/clubs/{id}/sessions` | Information disclosure | A member of one club reads another club's private schedule | Authentication only; any member can read any club | Membership-scoped querysets; non-members get 404 |
 | 12 | `/admin/` | Spoofing | An attacker brute-forces a staff password | Django admin login with hashed passwords; no attempt limit | Gap: rate limiting (Part 7); strong staff passwords |
 | 13 | All endpoints | Information disclosure | Passwords sent with HTTP Basic are read on the network | HTTP Basic removed; the password is sent only to /v1/auth/token; JWTs on every other request | Partial: HTTPS in deployment (Phase 7) |
 | 14 | All endpoints | Information disclosure | An unexpected error leaks a stack trace or SQL to the client | The exception handler returns a generic 500 Problem Details body and logs the details server-side | Protected |
@@ -82,12 +82,12 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 | 17 | Configuration | Spoofing | A leaked `DJANGO_SECRET_KEY` lets an attacker forge signed data | The key lives in `.env`, which Git ignores; `.env.example` holds only safe values | Partial: secrets management for deployment (Part 7, Phase 7) |
 | 18 | Configuration | Denial of service | Production emails (partner invitations, confirmations) are silently never sent, because email uses the console backend | `check --deploy` reports `mail.E001` | Gap: real email adapter and email settings (Phase 8) |
 | 19 | All API endpoints | Spoofing | A stolen access or refresh token is used to act as the member | Access tokens expire after 15 minutes; refresh tokens rotate and are blacklisted after use or logout (ADR 0008) | Partial: browser token storage (Part 9) |
+| 20 | `POST /v1/sessions/{id}/bookings` | Elevation of privilege | A member invites a partner from another club, pulling an outsider into a club's session | `create_booking` requires the partner to be a member of the session's club (422) | Protected (Part 6) |
 
 ## Open decisions
 
-- **Club visibility (row 11):** are session schedules public to every member, or
-  only to members of that club? Decide in Part 6 and record it as an ADR.
-- **Account deletion:** cancel future bookings, then deactivate and anonymize the
+- **Club visibility (row 11):** Decided in ADR 0009, Session schedules visible only to members of that club. 
+- **Account deletion:** Decided in ADR 0009, ancel future bookings, then deactivate and anonymize the
   user instead of deleting the row (the schema review's PROTECT decision). Build in
   Part 6.
 - **Social login:** not offered yet. If added, use OpenID Connect through a
