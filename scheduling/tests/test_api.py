@@ -281,3 +281,17 @@ def test_member_of_one_club_cannot_see_another_clubs_session(
 
     assert client.get(f"/v1/sessions/{session_in_a.pk}").status_code == 200
     assert client.get(f"/v1/sessions/{session_in_b.pk}").status_code == 404
+
+
+# ---- API Security ----
+# Mass assignment of club is ignored
+def test_club_in_the_body_is_ignored(api_client: APIClient, club: Club) -> None:
+    other_club = Club.objects.create(name="Kits Beach Pilates", time_zone="America/Vancouver")
+
+    response = api_client.post(
+        sessions_url(club), session_payload(club=other_club.pk), format="json"
+    )
+
+    assert response.status_code == 201
+    assert response.data["club_id"] == club.pk
+    assert not Session.objects.filter(club=other_club).exists()
