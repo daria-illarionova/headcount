@@ -19,16 +19,19 @@ from django.contrib import admin
 from django.urls import include, path
 from rest_framework_simplejwt.views import (
     TokenBlacklistView,
-    TokenObtainPairView,
+    # TokenObtainPairView,
     TokenRefreshView,
 )
+
+from accounts.views import LoginView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("v1/", include("scheduling.urls")),
     path("v1/", include("bookings.urls")),
     path("v1/", include("accounts.urls")),
-    path("v1/auth/token", TokenObtainPairView.as_view(), name="token-obtain"),
+    path("v1/auth/token", LoginView.as_view(), name="token-obtain"),
+    # path("v1/auth/token", TokenObtainPairView.as_view(), name="token-obtain"),
     path("v1/auth/token/refresh", TokenRefreshView.as_view(), name="token-refresh"),
     path("v1/auth/token/revoke", TokenBlacklistView.as_view(), name="token-revoke"),
 ]

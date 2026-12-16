@@ -18,6 +18,7 @@ class SessionBookingCreateView(APIView):
     """POST /v1/sessions/{session_id}/bookings."""
 
     permission_classes = (IsAuthenticated,)
+    throttle_scope = "bookings"
 
     def post(self, request: Request, session_id: int) -> Response:
         serializer = BookingCreateSerializer(data=request.data)
@@ -52,6 +53,7 @@ class CancelBookingView(APIView):
     """POST /v1/bookings/{booking_id}/cancel."""
 
     permission_classes = (IsAuthenticated,)
+    throttle_scope = "bookings"
 
     def post(self, request: Request, booking_id: int) -> Response:
         booking = cancel_booking(
@@ -66,6 +68,7 @@ class ConfirmBookingView(APIView):
     """POST /v1/bookings/{booking_id}/confirm."""
 
     permission_classes = (IsAuthenticated,)
+    throttle_scope = "bookings"
 
     def post(self, request: Request, booking_id: int) -> Response:
         booking = confirm_booking(

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -88,3 +89,10 @@ def notifier() -> FakeNotifier:
 def fast_password_hasher(settings: Any) -> None:  # pytest-django's settings fixture
     """Argon2 is deliberately slow; test passwords protect nothing."""
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+# ---- DRF Rate Limiting: Throttle ----
+@pytest.fixture(autouse=True)
+def clear_throttle_counts() -> None:
+    """Throttle counters live in the cache; start every test from zero."""
+    cache.clear()
