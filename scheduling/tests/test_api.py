@@ -325,3 +325,27 @@ def test_bearer_token_write_needs_no_csrf_token(member: User, club: Club) -> Non
     response = client.post(sessions_url(club), session_payload(), format="json")
 
     assert response.status_code == 201
+
+
+# A GET needs no CSRF token
+def test_browser_read_needs_no_csrf_token(member: User, club: Club) -> None:
+    response = browser_client(member).get(sessions_url(club))
+
+    assert response.status_code == 200
+
+
+# A mismatched CSRF token is rejected
+def test_browser_write_with_wrong_csrf_token_is_rejected(member: User, club: Club) -> None:
+    client = browser_client(member)
+    client.cookies["csrftoken"] = CSRF_TOKEN
+    before = Session.objects.filter(club=club).count()
+
+    response = client.post(
+        sessions_url(club),
+        session_payload(),
+        format="json",
+        HTTP_X_CSRFTOKEN="differentCsrfToken0123456789abcd",
+    )
+
+    assert response.status_code == 403
+    assert Session.objects.filter(club=club).count() == before
