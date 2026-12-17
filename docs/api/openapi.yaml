@@ -10,6 +10,7 @@ servers:
     description: Local development
 security:
   - bearerAuth: []
+  - sessionAuth: []
 
 paths:
   /auth/token:
@@ -398,6 +399,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+      description: Same-origin browser clients. Unsafe methods also require the X-CSRFToken header.
 
   parameters:
     ClubId:

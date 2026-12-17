@@ -84,6 +84,11 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 | 19 | All API endpoints | Spoofing | A stolen access or refresh token is used to act as the member | Access tokens expire after 15 minutes; refresh tokens rotate and are blacklisted after use or logout (ADR 0008) | Partial: browser token storage (Part 9) |
 | 20 | `POST /v1/sessions/{id}/bookings` | Elevation of privilege | A member invites a partner from another club, pulling an outsider into a club's session | `create_booking` requires the partner to be a member of the session's club (422) | Protected (Part 6) |
 
+|    | Information disclosure | An XSS bug in the web page steals a stored token | Browser never stores JWTs; session cookie is HttpOnly (ADR 0011) | Mitigated |
+|    | Spoofing | Another site forges a write using the user's session cookie (CSRF) | SessionAuthentication CSRF check, SameSite=Lax; tested | Mitigated |
+|    | Information disclosure | A cross-origin page reads responses with the user's cookies | CORS_ALLOW_CREDENTIALS = False, explicit origin allow-list | Mitigated |
+|    | Tampering | An XSS bug acts as the user while the page is open | No mitigation yet beyond output escaping; Content-Security-Policy header deferred to deployment (Phase 8) | Accepted risk |
+
 ## Open decisions
 
 - **Club visibility (row 11):** Decided in ADR 0009, Session schedules visible only to members of that club. 

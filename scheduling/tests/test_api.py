@@ -5,6 +5,7 @@ from typing import Any
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
 from bookings.ports import Notifier
@@ -58,9 +59,7 @@ def make_days(make_session: MakeSession, *days: int, **overrides: Any) -> list[S
     ]
 
 
-# ---- list envelope and pagination ----
-
-
+# ---- List envelope and Pagination ----
 def test_list_uses_envelope_and_spec_fields(
     api_client: APIClient, club: Club, make_session: MakeSession
 ) -> None:
@@ -98,9 +97,7 @@ def test_sort_descending(api_client: APIClient, club: Club, make_session: MakeSe
     assert [s["id"] for s in response.data["data"]] == [late.pk, early.pk]
 
 
-# ---- filters ----
-
-
+# ---- Filters ----
 def test_filter_by_activity_type(
     api_client: APIClient, club: Club, make_session: MakeSession
 ) -> None:
@@ -150,9 +147,7 @@ def test_limit_above_maximum_is_400(api_client: APIClient, club: Club) -> None:
     assert response.data["errors"][0]["field"] == "limit"
 
 
-# ---- errors ----
-
-
+# ---- Errors ----
 def test_invalid_session_is_422_problem_details(api_client: APIClient, club: Club) -> None:
     response = api_client.post(
         sessions_url(club),
@@ -190,8 +185,6 @@ def test_errors_carry_the_request_id(api_client: APIClient, db: None) -> None:
 
 
 # ----- Database -----
-
-
 def test_session_list_query_count_does_not_grow(
     api_client: APIClient, club: Club, make_session: MakeSession
 ) -> None:
@@ -207,8 +200,6 @@ def test_session_list_query_count_does_not_grow(
 
 
 # ----- Security -----
-
-
 def test_anonymous_request_creates_nothing(club: Club) -> None:
     APIClient().post(sessions_url(club), session_payload(), format="json")
 
@@ -221,9 +212,7 @@ def test_anonymous_cannot_create_session(club: Club) -> None:
     assert response.status_code == 401
 
 
-# ---- permissions and tenant isolation ----
-
-
+# ---- Permissions and Tenant Isolation ----
 def client_for(user: User) -> APIClient:
     client = APIClient()
     client.force_authenticate(user)
@@ -295,3 +284,44 @@ def test_club_in_the_body_is_ignored(api_client: APIClient, club: Club) -> None:
     assert response.status_code == 201
     assert response.data["club_id"] == club.pk
     assert not Session.objects.filter(club=other_club).exists()
+
+
+# ---- CSRF Protection ----
+CSRF_TOKEN = "browserCsrfToken0123456789abcdef"  # 32 letters and digits, the format Django expects
+
+
+def browser_client(user: User) -> APIClient:
+    """A client that behaves like a logged-in browser: session cookie, CSRF enforced."""
+    client = APIClient(enforce_csrf_checks=True)
+    client.force_login(user)
+    return client
+
+
+def test_browser_write_without_csrf_token_is_rejected(member: User, club: Club) -> None:
+    before = Session.objects.filter(club=club).count()
+
+    response = browser_client(member).post(sessions_url(club), session_payload(), format="json")
+
+    assert response.status_code == 403
+    assert Session.objects.filter(club=club).count() == before
+
+
+def test_browser_write_with_csrf_token_is_accepted(member: User, club: Club) -> None:
+    client = browser_client(member)
+    client.cookies["csrftoken"] = CSRF_TOKEN
+
+    response = client.post(
+        sessions_url(club), session_payload(), format="json", HTTP_X_CSRFTOKEN=CSRF_TOKEN
+    )
+
+    assert response.status_code == 201
+
+
+def test_bearer_token_write_needs_no_csrf_token(member: User, club: Club) -> None:
+    client = APIClient(enforce_csrf_checks=True)
+    access = RefreshToken.for_user(member).access_token
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+
+    response = client.post(sessions_url(club), session_payload(), format="json")
+
+    assert response.status_code == 201
