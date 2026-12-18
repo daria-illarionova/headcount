@@ -75,6 +75,16 @@ class ClubSessionListCreateView(generics.ListCreateAPIView[Session]):
         )
 
 
+# RetrieveAPIView -- Methods: GET
+# Case: If SessionDetailView were modified to let organizers edit sessions (+ PATCH & DELETE)
+#       RetrieveUpdateDestroyAPIView -- Methods: GET, PUT, PATCH, DELETE
+#       class SessionDetailView(generics.RetrieveUpdateDestroyAPIView[Session]):
+# New Gap: RetrieveUpdateDestroyAPIView queryset lets any member of the club find the session,
+#          and it has no role check, so a plain member like sam could edit or delete it.
+# Catch the Gap with a test:
+#   test_member_cannot_change_or_delete_a_session in scheduling/tests/test_api.py would catch it.
+
+
 class SessionDetailView(generics.RetrieveAPIView[Session]):
     """GET /v1/sessions/{session_id}."""
 

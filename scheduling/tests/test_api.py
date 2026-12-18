@@ -272,6 +272,21 @@ def test_member_of_one_club_cannot_see_another_clubs_session(
     assert client.get(f"/v1/sessions/{session_in_b.pk}").status_code == 404
 
 
+def test_member_cannot_change_or_delete_a_session(
+    club: Club, other_member: User, make_session: MakeSession
+) -> None:
+    session = make_session()
+    client = client_for(other_member)
+    url = f"/v1/sessions/{session.pk}"
+
+    patch = client.patch(url, {"title": "Hijacked"}, format="json")
+    delete = client.delete(url)
+
+    assert patch.status_code in (403, 405)
+    assert delete.status_code in (403, 405)
+    assert Session.objects.filter(pk=session.pk).exists()
+
+
 # ---- API Security ----
 # Mass assignment of club is ignored
 def test_club_in_the_body_is_ignored(api_client: APIClient, club: Club) -> None:
@@ -284,6 +299,19 @@ def test_club_in_the_body_is_ignored(api_client: APIClient, club: Club) -> None:
     assert response.status_code == 201
     assert response.data["club_id"] == club.pk
     assert not Session.objects.filter(club=other_club).exists()
+
+
+def test_non_member_cannot_book_through_the_api(
+    club: Club, django_user_model: Any, make_session: MakeSession
+) -> None:
+    """A non-member of a club cannot book a session in the club
+    + Proving the endpoint actually uses that service."""
+    session = make_session()
+    stranger = django_user_model.objects.create_user("jo")
+
+    response = client_for(stranger).post(f"/v1/sessions/{session.pk}/bookings", {}, format="json")
+
+    assert response.status_code == 404
 
 
 # ---- CSRF Protection ----

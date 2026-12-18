@@ -200,7 +200,9 @@ REST_FRAMEWORK = {
         "user": "600/min",
         "login": "5/min",
         "bookings": "30/min",
+        "login_username": "10/hour",
     },
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
 }
 
 

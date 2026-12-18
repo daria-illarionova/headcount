@@ -75,3 +75,20 @@ def test_deleted_account_cannot_use_or_refresh_tokens(django_user_model: Any) ->
     assert client.get("/v1/bookings/999").status_code == 401  # access token refused
     refresh = client.post("/v1/auth/token/refresh", {"refresh": tokens["refresh"]}, format="json")
     assert refresh.status_code == 401
+
+
+@pytest.mark.django_db
+def test_deleted_account_cannot_log_in_again(django_user_model: Any) -> None:
+    django_user_model.objects.create_user("leaver", password=PASSWORD)
+    client = APIClient()
+    tokens = client.post(
+        "/v1/auth/token", {"username": "leaver", "password": PASSWORD}, format="json"
+    ).data
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+    assert client.delete("/v1/me").status_code == 204
+
+    response = APIClient().post(
+        "/v1/auth/token", {"username": "leaver", "password": PASSWORD}, format="json"
+    )
+
+    assert response.status_code == 401
