@@ -22,3 +22,15 @@ moment booking opened (OWASP API2, API4, API6).
   shares the balancer's IP address.
 - Per-IP login limits do not stop guessing spread across many IPs; per-account
   limits are a possible later addition, weighed against lockout abuse.
+
+## Amendment: Phase 5 mastery check
+
+- DRF trusted any client's X-Forwarded-For header for throttling (NUM_PROXIES unset), so the
+  login limit could be bypassed by sending a new address each time. NUM_PROXIES is now set
+  explicitly (0 locally, 1 behind one load balancer).
+- Login attempts are also limited per username (login_username, 10/hour), so many addresses
+  cannot keep guessing one account. Accepted risk: an attacker can lock a known username out of
+  login for up to an hour. To be reduced by password-reset email (Phase 8).
+- Throttle counts live in local-memory cache, which is per process. With several server processes
+  each keeps its own count, multiplying every limit. A shared cache (Redis) is required in
+  deployment (Phase 8).
