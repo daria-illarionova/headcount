@@ -215,6 +215,9 @@ SIMPLE_JWT = {
     "SIGNING_KEY": os.environ.get("JWT_SIGNING_KEY", SECRET_KEY),
 }
 
+# SQL logging (Phase 6, Part 3). Only works while DEBUG is on.
+SQL_LOG_LEVEL = "DEBUG" if os.environ.get("DJANGO_LOG_SQL", "false").lower() == "true" else "INFO"
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -230,4 +233,11 @@ LOGGING = {
         },
     },
     "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "django.db.backends": {
+            "level": SQL_LOG_LEVEL,
+            "handlers": ["console"],
+            "propagate": False,
+        },
+    },
 }

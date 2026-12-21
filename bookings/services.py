@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -11,6 +12,8 @@ from clubs.selectors import is_member
 from common.exceptions import Conflict, Gone, Invalid, NotFound
 from scheduling.models import Session
 
+logger = logging.getLogger(__name__)
+
 # Register Headcount's business rules.
 
 
@@ -21,13 +24,20 @@ PARTNER_CONFIRM_WINDOW = timedelta(hours=2)
 def create_booking(
     *, session_id: int, member: User, partner_id: int | None, now: datetime, notifier: Notifier
 ) -> Booking:
-    # Protection - select_for_update() Locks the session row while booking.
+    # Protection: select_for_update() Locks the session row while booking.
     session = Session.objects.select_for_update().filter(pk=session_id).first()
     if session is None:
         raise NotFound(detail=f"Session {session_id} does not exist.")
 
     # Tenant isolation (ADR 0009): a session in a club you don't belong to doesn't exist for you.
     if not is_member(member, session.club_id):
+        # Logging
+        logger.info(
+            "booking rejected: session=%s member=%s reason=%s",
+            session_id,
+            member.pk,
+            "not_a_member",
+        )
         raise NotFound(detail=f"Session {session_id} does not exist.")
 
     if now < session.booking_opens_at:
@@ -55,7 +65,34 @@ def create_booking(
     if spots_taken(session) + spots_needed > session.capacity:
         raise Conflict("session_full", f"Session {session.pk} has no room for {spots_needed}.")
 
+    # Logging
     if partner:
+        booking = Booking.objects.create(
+            session=session,
+            member=member,
+            partner=partner,
+            status=BookingStatus.PENDING_PARTNER,
+            spots_held=2,
+            partner_confirm_by=now + PARTNER_CONFIRM_WINDOW,
+        )
+        # Added notifier for Bookings Port
+        transaction.on_commit(lambda: notifier.partner_invited(booking))
+    else:
+        booking = Booking.objects.create(
+            session=session, member=member, status=BookingStatus.CONFIRMED, spots_held=1
+        )
+
+    logger.info(
+        "booking created: booking=%s session=%s member=%s status=%s",
+        booking.pk,
+        session_id,
+        member.pk,
+        booking.status,
+    )
+    return booking
+
+
+"""    if partner:
         booking = Booking.objects.create(
             session=session,
             member=member,
@@ -70,7 +107,7 @@ def create_booking(
 
     return Booking.objects.create(
         session=session, member=member, status=BookingStatus.CONFIRMED, spots_held=1
-    )
+    )"""
 
 
 @transaction.atomic

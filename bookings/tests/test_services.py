@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -16,7 +17,6 @@ from conftest import NOW, FakeNotifier
 from scheduling.models import ActivityType, Session
 
 MakeSession = Callable[..., Session]
-
 
 # ---- create_booking ----
 
@@ -633,3 +633,25 @@ def test_partner_must_be_a_club_member(
             now=NOW,
             notifier=notifier,
         )
+
+
+# ---- Logging & SQL Query Logging ----
+
+
+# Test that the log line is written, using caplog fixture (captures log records).
+@pytest.mark.django_db
+def test_rejected_booking_is_logged_with_its_reason(
+    make_session: MakeSession,
+    django_user_model: Any,
+    notifier: FakeNotifier,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    stranger = django_user_model.objects.create_user("jo")
+    session = make_session()
+
+    with caplog.at_level(logging.INFO, logger="bookings.services"), pytest.raises(NotFound):
+        create_booking(
+            session_id=session.pk, member=stranger, partner_id=None, now=NOW, notifier=notifier
+        )
+
+    assert f"session={session.pk} member={stranger.pk} reason=not_a_member" in caplog.text

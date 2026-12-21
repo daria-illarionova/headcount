@@ -185,16 +185,17 @@ def test_errors_carry_the_request_id(api_client: APIClient, db: None) -> None:
 
 
 # ----- Database -----
+# Updated to include status checks for Logs & SQL Query Logging
 def test_session_list_query_count_does_not_grow(
     api_client: APIClient, club: Club, make_session: MakeSession
 ) -> None:
     make_days(make_session, 1)
     with CaptureQueriesContext(connection) as one_session:
-        api_client.get(sessions_url(club))
+        assert api_client.get(sessions_url(club)).status_code == 200
 
     make_days(make_session, 2, 3, 4, 5, 6)
     with CaptureQueriesContext(connection) as six_sessions:
-        api_client.get(sessions_url(club))
+        assert api_client.get(sessions_url(club)).status_code == 200
 
     assert len(six_sessions.captured_queries) == len(one_session.captured_queries)
 
@@ -377,3 +378,6 @@ def test_browser_write_with_wrong_csrf_token_is_rejected(member: User, club: Clu
 
     assert response.status_code == 403
     assert Session.objects.filter(club=club).count() == before
+
+
+# ---- Logs & SQL Query Logging ----
