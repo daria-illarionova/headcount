@@ -655,3 +655,20 @@ def test_rejected_booking_is_logged_with_its_reason(
         )
 
     assert f"session={session.pk} member={stranger.pk} reason=not_a_member" in caplog.text
+
+
+# Test that checks the "booking created" line includes status= and the booking's id, using caplog.
+@pytest.mark.django_db
+def test_created_booking_is_logged_with_its_id_and_status(
+    make_session: MakeSession,
+    member: User,
+    notifier: FakeNotifier,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger="bookings.services"):
+        booking = create_booking(
+            session_id=make_session().pk, member=member, partner_id=None, now=NOW, notifier=notifier
+        )
+
+    assert f"booking created: booking={booking.pk} " in caplog.text
+    assert "status=confirmed" in caplog.text
