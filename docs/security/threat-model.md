@@ -87,6 +87,11 @@ protection, more planned), **Gap** (no protection yet; the planned fix is named)
 | 22 | Spoofing | Another site forges a write using the user's session cookie (CSRF) | SessionAuthentication CSRF check, SameSite=Lax; tested | Mitigated |
 | 23 | Information disclosure | A cross-origin page reads responses with the user's cookies | CORS_ALLOW_CREDENTIALS = False, explicit origin allow-list | Mitigated |
 | 24 | Tampering | An XSS bug acts as the user while the page is open | No mitigation yet beyond output escaping; Content-Security-Policy header deferred to deployment (Phase 8) | Pending: Accepted risk |
+| 25 | Spoofing | Login limit bypassed by sending a fake X-Forwarded-For| NUM_PROXIES set explicitly; test_spoofed_forwarded_for_does_not_reset_the_login_limit | Mitigated (found and fixed in the mastery check) |
+| 26 | Spoofing | Password guessing for one account from many addresses | LoginUsernameThrottle, 10 per hour per username; test_many_addresses_cannot_keep_guessing_one_username | Mitigated |
+| Denial of service | An attacker locks a known username out of login | None beyond the 1-hour window | Accepted risk: revisit with password-reset email (Phase 8) |
+| Denial of service and spoofing | Throttle counts are per process, multiplying limits | None until deployment | Accepted risk: shared cache required (Phase 8) |
+| Elevation of privilege | A deleted user's unexpired tokens | is_active=False + refresh blacklist; test_tokens_stop_working_after_account_deletion | Mitigated |
 
 ## Open decisions
 
