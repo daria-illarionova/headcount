@@ -34,3 +34,5 @@ moment booking opened (OWASP API2, API4, API6).
 - Throttle counts live in local-memory cache, which is per process. With several server processes
   each keeps its own count, multiplying every limit. A shared cache (Redis) is required in
   deployment (Phase 8).
+
+See docs/postmortems/2026-12-18-login-throttle-bypass.md.
