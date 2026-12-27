@@ -1,0 +1,22 @@
+# Version control and editor files
+.git
+.github
+.vscode
+
+# Local environment: never in an image
+.venv
+.env
+.env.*
+!.env.example
+
+# Generated files and caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+staticfiles/
+db.sqlite3
+
+# Not needed to run the application
+docs/

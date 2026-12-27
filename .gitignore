@@ -7,3 +7,5 @@ docs/api/index.html
 .ruff_cache/
 .pytest_cache/
 .coverage
+.vscode/
+staticfiles/
