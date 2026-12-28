@@ -99,7 +99,7 @@ Documentation in `24d64f2`: ADR 0010 amended, and threat model rows added.
 | Set `NUM_PROXIES` explicitly, with a regression test | Prevent | Daria | 2026-12-18 | Done (`6d93e74`) |
 | Per-username login limit, with tests | Prevent | Daria | 2026-12-18 | Done (`6d93e74`) |
 | Set `NUM_PROXIES=1` in the deployment configuration | Prevent | Daria | Phase 8 | Open (#7) |
-| Move throttle counts to a shared cache (Redis), so limits hold across processes | Prevent | Daria | Phase 8 | Open (#7) |
+| Move throttle counts to a shared cache (Redis), so limits hold across processes | Prevent | Daria | Phase 8 | Done locally (Compose, <commit hash>); production in Part 8 |
 | For each security control in the threat model, list the inputs an attacker controls, and test at least one of them | Detect | Daria | End of Phase 6 | Open (#7) |
 | Check every other place that reads client headers (`grep -rn "HTTP_X_\|headers\[" --include=*.py .`) | Detect | Daria | End of Phase 6 | Open (#7) |
 | When a decision document names a setting, add a test that checks the setting's real value | Prevent | Daria | End of Phase 6 | Open (#7) |
