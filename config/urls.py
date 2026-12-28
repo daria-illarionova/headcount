@@ -24,8 +24,10 @@ from rest_framework_simplejwt.views import (
 )
 
 from accounts.views import LoginView
+from common.health import healthz
 
 urlpatterns = [
+    path("healthz", healthz),
     path("admin/", admin.site.urls),
     path("v1/", include("scheduling.urls")),
     path("v1/", include("bookings.urls")),

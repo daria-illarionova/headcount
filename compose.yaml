@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: headcount   # local development only
       POSTGRES_DB: headcount
     ports:
-      - "127.0.0.1:5432:5432"        # reachable from this Mac only
+      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql   # the path for postgres 18+
     healthcheck:
@@ -14,6 +14,48 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    image: headcount:dev
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://headcount:headcount@db:5432/headcount
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: headcount:dev
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://headcount:headcount@db:5432/headcount
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
 
 volumes:
   pgdata:
