@@ -7,14 +7,52 @@ on:
   workflow_dispatch:
 
 jobs:
-  hello:
-    name: Hello
+  checks:
+    name: Lint, types and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: headcount
+          POSTGRES_PASSWORD: headcount
+          POSTGRES_DB: headcount
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U headcount -d headcount"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://headcount:headcount@localhost:5432/headcount
+      DJANGO_SECRET_KEY: ci-only-not-a-real-secret
     steps:
       - uses: actions/checkout@v5
-      - name: Look around the runner
-        run: |
-          echo "Running on $(uname -a)"
-          python3 --version
-          docker --version
-          ls -la
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python and dependencies
+        run: uv sync --locked
+      - name: Ruff
+        run: uv run ruff check .
+      - name: Mypy
+        run: uv run mypy .
+      - name: Import contracts
+        run: uv run lint-imports
+      - name: Django system checks
+        run: uv run python manage.py check
+      - name: Missing migrations
+        run: uv run python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: uv run pytest -q
+      - name: Dependency audit
+        run: uv run pip-audit
+
+  api-spec:
+    name: OpenAPI spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lint docs/api/openapi.yaml
+        run: npx --yes @redocly/cli@latest lint docs/api/openapi.yaml
