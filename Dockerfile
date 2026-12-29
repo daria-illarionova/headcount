@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Stage 1: build the virtual environment and static files ----------
-FROM python:3.14-slim AS builder
+FROM python:3.15-slim AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 
@@ -31,7 +31,7 @@ RUN DJANGO_SECRET_KEY=collectstatic-only \
 
 
 # ---------- Stage 2: the image that runs ----------
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 
