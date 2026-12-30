@@ -15,16 +15,6 @@ waitlist automatically.
 | Waitlist entry | A member's place in line for a full session |
 | Waitlist offer | A time-limited chance to claim a freed spot, given to the next member in line |
 
-## Running locally
-
-Requires Docker. Copy the example settings, then start everything:
-
-```bash
-cp .env.example .env    # then set DJANGO_SECRET_KEY and JWT_SIGNING_KEY
-docker compose up -d --build
-curl localhost:8000/healthz
-```
-
 This starts PostgreSQL, Redis, runs migrations, and serves the API on port 8000.
 
 ## Endpoints
