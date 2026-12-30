@@ -34,6 +34,10 @@ dev = [
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 addopts = "--reuse-db"
+filterwarnings = [
+    # staticfiles/ only exists inside the Docker image (collectstatic runs at build time)
+    "ignore:No directory at:UserWarning",
+]
 
 [tool.ruff]
 line-length = 100
